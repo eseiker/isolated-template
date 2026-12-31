@@ -55,6 +55,11 @@ jobs:
           path: etc/desktop
       - run: rustup target add "$(uname -m)-unknown-linux-musl"
       - run: containers/build "ghcr.io/${GITHUB_REPOSITORY,,}"
+      # It puts the files of this repository into /etc of a host, and nothing else
+      - run: |
+          mkdir host
+          podman run --rm -v "$PWD/host:/host/etc" "ghcr.io/${GITHUB_REPOSITORY,,}:host-$(uname -m)"
+          diff <(cd host; find . -type f | sort) <(cd etc; { find . -type f; echo ./desktop/desktop; echo ./desktop/from; } | sort)
       - if: github.event_name != 'pull_request'
         env:
           TOKEN: ${{ github.token }}

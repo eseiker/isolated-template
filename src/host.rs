@@ -107,7 +107,7 @@ fn files() -> Result<()> {
     run(command("systemd-tmpfiles", ["--create", "/etc/tmpfiles.d/desktop.conf"]))
 }
 
-/// In the container of the host's image: /etc/... to /host/etc
+/// In the container of the host's image: /files/... to /host/etc
 pub fn copy(from: &Path, to: &Path) -> Result<()> {
     fs::create_dir_all(to)?;
     for entry in fs::read_dir(from)? {
