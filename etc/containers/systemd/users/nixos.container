@@ -13,7 +13,8 @@ User=0
 # Only over this container
 AddCapability=all
 Environment=container=podman
-PodmanArgs=--systemd=always --cgroupns=private --passwd=false --no-hosts --no-hostname
+# An overlay for the store, on top of the one that the host shares, if it does
+PodmanArgs=$STORE --systemd=always --cgroupns=private --passwd=false --no-hosts --no-hostname
 DNS=none
 ShmSize=0
 StopTimeout=100
@@ -47,7 +48,11 @@ Volume=/run/polkit:/run/outside/polkit:ro
 
 [Service]
 ExecStartPre=/etc/desktop/desktop start nixos
+# STORE
+EnvironmentFile=-%t/nixos/unit
 # What that writes, and what sound.container mounts
 RuntimeDirectory=nixos sound desktop
 RuntimeDirectoryMode=0700
+# After a prune of the shared store, what is still needed gets copied
+TimeoutStartSec=30min
 TimeoutStopSec=110

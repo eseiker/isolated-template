@@ -5,6 +5,7 @@ mod install;
 mod login;
 mod namios;
 mod nixos;
+mod share;
 mod start;
 mod util;
 
@@ -19,7 +20,9 @@ As root:
   desktop back                        the containers from before the last update
   desktop gnome-lock                  what GNOME's lock screen needs
   desktop labels IMAGE                the SELinux labels of an image that is not in the list of the first login
-  desktop seed nixos|namios           one download for all users";
+  desktop share nixos|namios          one store for all users of it: the first one, or an update
+  desktop share nixos|namios prune    an update, without what only older ones needed
+  desktop share nixos|namios force    an update that no longer waits for who has not logged in since a prune";
 
 fn main() -> Result<()> {
     let args: Vec<String> = env::args().skip(1).collect();
@@ -31,7 +34,11 @@ fn main() -> Result<()> {
         ["back"] => host::back(),
         ["gnome-lock"] => host::gnome_lock(),
         ["labels", image] => host::labels(image),
-        ["seed", system] => host::seed(system),
+        ["share", system] => share::share(system.parse()?, "update"),
+        ["share", system, how @ ("prune" | "force")] => share::share(system.parse()?, how),
+        // Around a user's systemd
+        ["mount", uid] => share::mount(uid.parse()?),
+        ["unmount", uid] => share::unmount(uid.parse()?),
         ["switch"] => host::switch(),
         // In the container of the host's image
         ["files"] => host::copy("/etc".as_ref(), "/host/etc".as_ref()),
@@ -48,7 +55,7 @@ fn main() -> Result<()> {
         ["why", system] => login::why(system),
         ["install", image] => install::install(image),
         ["install-bootc", sysroot, image] => install::bootc_inside(sysroot.as_ref(), image),
-        ["start", system] => start::start(system),
+        ["start", system] => start::start(system.parse()?),
         // In the user's system
         ["init", user, uid, gid] => init::init(user, uid.parse()?, gid.parse()?),
         ["manager"] => init::manager(),

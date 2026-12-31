@@ -6,8 +6,6 @@ let
   off = { unitConfig.ConditionVirtualization = "!container"; };
 in
 {
-  imports = lib.optional (builtins.pathExists ./overlay.nix) ./overlay.nix;
-
   boot.isContainer = true;
   boot.isNspawnContainer = true; # /proc, /dev and /run are mounted already
 

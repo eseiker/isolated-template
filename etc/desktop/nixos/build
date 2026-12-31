@@ -1,31 +1,29 @@
-# In a container with Nix: builds the NixOS of user $1 with the ID $2 as the system profile. /b is /etc/desktop/nixos
+# In a container with Nix: builds the NixOS of user $1 with the ID $2 as the system profile. /b is /etc/desktop/nixos. $3:
+#   new       in the image of Nix, whose own programs then go
+#   copy      in a copy of a shared one: with its programs and its channel, nothing new
+#   update    in the next shared one, from the channel as it is now
+#   prune     the same, and then only what it needs stays
 set -eu
 p=/nix/var/nix/profiles
-channels=$p/per-user/root/channels
 export HOME=/root
 
-seed=
-if [ -e $p/system ]; then
-    # In a copy of the seed: with its programs and its channel, nothing new
-    seed=yes
-    export PATH=$p/system/sw/bin NIX_SSL_CERT_FILE=$p/system/etc/ssl/certs/ca-bundle.crt NIX_CONFIG="sandbox = false"
-else
+if [ $3 = new ]; then
     nix-channel --remove nixpkgs
     nix-channel --add https://channels.nixos.org/nixos-26.11 nixos
-    nix-channel --update
+else
+    export PATH=$p/system/sw/bin NIX_SSL_CERT_FILE=$p/system/etc/ssl/certs/ca-bundle.crt NIX_CONFIG="sandbox = false"
 fi
+[ $3 = copy ] || nix-channel --update
 
 cp /b/configuration.nix /etc/nixos/
 desktop=$(cat /b/desktop.nix) # the image has no sed
 desktop=${desktop//NAME/$1}
 echo "${desktop//UID/$2}" > /etc/nixos/desktop.nix
-export NIX_PATH=nixpkgs=$channels/nixos:nixos-config=/etc/nixos/configuration.nix
+export NIX_PATH=nixpkgs=$p/per-user/root/channels/nixos:nixos-config=/etc/nixos/configuration.nix
 nix-env -p $p/system -f '<nixpkgs/nixos>' -A system --set
 
-if [ "$seed" ]; then
-    nix-env -p $p/system --delete-generations old
-else
-    # What only the image needed
+[ $3 != copy ] || nix-env -p $p/system --delete-generations old
+if [ $3 = new ] || [ $3 = prune ]; then
     rm -f $p/default* $p/per-user/root/profile*
-    $p/system/sw/bin/nix-collect-garbage > /dev/null 2>&1
+    $p/system/sw/bin/nix-collect-garbage -d > /dev/null 2>&1
 fi

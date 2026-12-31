@@ -279,26 +279,6 @@ fn policy<'a>(names: impl Iterator<Item = &'a str>) -> Result<()> {
     Ok(())
 }
 
-/// One complete NixOS or namiOS that first logins copy instead of downloading theirs. On btrfs, with homes that are subvolumes, a copy
-/// shares its blocks. Nobody needs it after that: run this again for a newer one, or delete it.
-pub fn seed(system: &str) -> Result<()> {
-    let directory = Path::new("/var/lib").join(system);
-    fs::create_dir_all(&directory)?;
-    // A label that containers may start programs from
-    run(command("chcon", ["-t", "container_file_t"]).arg(&directory))?;
-    let (seed, new) = (directory.join("seed"), directory.join("seed.new"));
-    let _ = fs::remove_dir_all(&new);
-    fs::create_dir(&new)?;
-    match system {
-        "nixos" => crate::nixos::seed(&new)?,
-        "namios" => crate::namios::seed(&new)?,
-        _ => bail!("there is no seed for {system}"),
-    }
-    let _ = fs::remove_dir_all(&seed);
-    fs::rename(new, seed)?;
-    Ok(())
-}
-
 #[cfg(test)]
 mod tests {
     use super::free_ids;

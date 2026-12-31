@@ -1,11 +1,12 @@
 //! Before a user's system starts, as the user, on the host.
-use crate::util::{home, read, runtime};
-use anyhow::{Context, Result, bail};
-use std::fs;
+use crate::util::{home, read, runtime, write};
+use anyhow::{Context, Error, Result, bail};
 use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
+use std::str::FromStr;
+use std::{env, fs};
 
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy, PartialEq, Debug)]
 pub enum System {
     Bootc,
     Nixos,
@@ -39,13 +40,32 @@ impl System {
     }
 }
 
-pub fn start(system: &str) -> Result<()> {
-    match system {
-        "desktop" => bootc(),
-        "nixos" => crate::nixos::start(system),
-        "namios" => crate::namios::start(),
-        _ => bail!("not a system: {system}"),
+impl FromStr for System {
+    type Err = Error;
+    fn from_str(name: &str) -> Result<System> {
+        Self::ALL.into_iter().find(|s| s.name() == name).with_context(|| format!("not a system: {name}"))
     }
+}
+
+pub fn start(system: System) -> Result<()> {
+    if system == System::Bootc {
+        return bootc();
+    }
+    let runtime = runtime()?.join(system.name());
+    // The login, for the desktop in there. Not as variables of the container: all of its services would take themselves for a part of it
+    let login: String = env::vars()
+        .filter(|(name, _)| name.starts_with("XDG_SE"))
+        .map(|(name, value)| format!("{name}={value}\n"))
+        .collect();
+    write(runtime.join("env"), login)?;
+    // And for the unit: where the store is, and which version of namiOS
+    let shared = crate::share::start(system)?;
+    let own = match system {
+        System::Namios => format!("--volume={}/store:/nix/store", system.directory()?.display()),
+        _ => String::new(),
+    };
+    let version = if system == System::Namios { crate::namios::version()? } else { String::new() };
+    write(runtime.join("unit"), format!("STORE={}\nSYSTEM={version}\n", shared.unwrap_or(own)))
 }
 
 /// What the initramfs does in a boot: find the deployment to start.

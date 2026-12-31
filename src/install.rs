@@ -1,6 +1,6 @@
 //! The first time: a system into the home, as the user, on the host.
 use crate::start::System;
-use crate::util::{command, home, read, run, user};
+use crate::util::{command, first_id, home, run, user};
 use anyhow::{Context, Result, bail};
 use rustix::mount::{MountFlags, MountPropagationFlags, mount, mount_bind_recursive, mount_change};
 use rustix::process::{getgid, getuid};
@@ -71,11 +71,7 @@ impl Ids {
         let mut options = Vec::new();
         let kinds = [("users", "/etc/subuid", getuid().as_raw()), ("groups", "/etc/subgid", getgid().as_raw())];
         for (kind, file, id) in kinds {
-            let text = read(file)?;
-            let first = text
-                .lines()
-                .find_map(|line| line.strip_prefix(&name)?.strip_prefix(':')?.split(':').next()?.parse::<u32>().ok());
-            let first = first.with_context(|| format!("{name} is not in {file}"))?;
+            let first = first_id(file, &name)?;
             options.push(format!("--map-{kind}=0:{first}:{id}"));
             options.push(format!("--map-{kind}={id}:{id}:1"));
             options.push(format!("--map-{kind}={}:{}:{}", id + 1, first + id, 65533 - id));

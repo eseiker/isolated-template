@@ -13,7 +13,8 @@ User=0
 # Only over this container
 AddCapability=all
 Environment=container=podman
-PodmanArgs=--systemd=always --cgroupns=private --passwd=false --no-hosts --no-hostname
+# The store: a volume, or an overlay on top of the one that the host shares
+PodmanArgs=$STORE --systemd=always --cgroupns=private --passwd=false --no-hosts --no-hostname
 DNS=none
 ShmSize=0
 StopTimeout=100
@@ -24,7 +25,6 @@ Volume=%h/home:/home/%u
 Volume=/etc/machine-id:/etc/machine-id:ro
 # Podman would put this into memory, and forget it with the container
 Volume=%h/namios/journal:/var/log/journal
-Volume=%h/namios/store:/nix/store
 Volume=%h/namios/os:/nami/os
 # So nami writes no boot entries: a file of namiOS's own tests for a machine that something else starts
 Volume=/etc/desktop/namios/cmdline:/proc/cmdline:ro
@@ -51,9 +51,11 @@ Volume=/run/polkit:/outside/polkit:ro
 
 [Service]
 ExecStartPre=/etc/desktop/desktop start namios
-# SYSTEM, the version to start
-EnvironmentFile=-%t/namios/system
+# STORE, and SYSTEM, the version to start
+EnvironmentFile=-%t/namios/unit
 # What that writes, and what sound.container mounts
 RuntimeDirectory=namios sound desktop
 RuntimeDirectoryMode=0700
+# After a prune of the shared store, what is still needed gets copied
+TimeoutStartSec=30min
 TimeoutStopSec=110
