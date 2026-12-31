@@ -102,7 +102,10 @@ fn files() -> Result<()> {
     let to = ["--rm", "--network=none", "--security-opt=label=disable", "--volume=/etc:/host/etc"];
     run(podman(["run"]).args(to).arg("localhost/host"))?;
     let known = read("/etc/desktop/labels").unwrap_or_default();
-    policy(known.lines())?;
+    policy(known.lines()).inspect_err(|_| {
+        // Without the rule in there homed could not start this program, and so not open any home
+        let _ = fs::remove_file("/etc/systemd/system/systemd-homed.service.d/desktop.conf");
+    })?;
     let places = ["containers", "desktop", "polkit-1", "systemd", "tmpfiles.d"].map(|d| format!("/etc/{d}"));
     run(command("restorecon", ["-R"]).args(places))?;
     run(command("systemctl", ["daemon-reload"]))?;
