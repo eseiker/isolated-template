@@ -2,7 +2,6 @@
 //!   root: / of the system    store: /nix/store    os: its versions    journal: its log    and for a shared store: share.rs
 //! The system never sees ~/namios itself, only what is in it. So no link made in there can change what the host mounts.
 use crate::share::{self, Shared};
-use crate::start::System;
 use crate::util::{OWN_IDS, container, home, output, podman, read, run, user};
 use anyhow::{Context, Result};
 use rustix::process::getuid;
@@ -28,8 +27,8 @@ pub fn install() -> Result<()> {
     let mut build = container();
     build.args(OWN_IDS).args(PRIVILEGES).arg(FILES);
     build.args(["root:/mnt", "os:/mnt/nami/os"].map(|v| format!("--volume={new_}/{v}")));
-    if let Some(shared) = Shared::now(System::Namios) {
-        share::install(shared, &new)?;
+    if let Some(shared) = Shared::now("namios") {
+        share::install(&shared, &new)?;
         build.arg(shared.volume(&new)).arg(format!("--volume={}:/shared:ro", shared.mine().display()));
     } else {
         let store = new.join("store");
@@ -59,7 +58,7 @@ pub fn share(new: &Path) -> Result<()> {
 }
 
 /// After a prune: collects the garbage, and tells what is left.
-pub fn needed(namios: &Path, shared: Shared) -> Result<BTreeSet<String>> {
+pub fn needed(namios: &Path, shared: &Shared) -> Result<BTreeSet<String>> {
     let mut inside = container();
     inside.args(OWN_IDS).args(PRIVILEGES).arg(shared.volume(namios));
     inside.arg(format!("--volume={}/os:/nami/os", namios.display()));
@@ -69,7 +68,7 @@ pub fn needed(namios: &Path, shared: Shared) -> Result<BTreeSet<String>> {
 }
 
 /// Tells nami what the shared store has: a file for each path.
-pub fn learn(namios: &Path, shared: Shared) -> Result<()> {
+pub fn learn(namios: &Path, shared: &Shared) -> Result<()> {
     let (from, to) = (shared.mine().join(LIST).join("."), namios.join("root").join(LIST));
     run(share::copy(&to).arg("--update=none").arg(from))
 }

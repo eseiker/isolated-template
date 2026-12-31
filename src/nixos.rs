@@ -2,7 +2,6 @@
 //!   root: / of the system    journal: its log    and for a shared store: share.rs
 //! The system never sees ~/nixos itself, only what is in it. So no link made in there can change what the host mounts.
 use crate::share::{self, Shared};
-use crate::start::System;
 use crate::util::{OWN_IDS, command, container, home, output, podman, run, user, write};
 use anyhow::Result;
 use rustix::process::getuid;
@@ -15,7 +14,8 @@ use std::process::Command;
 const IMAGE: &str = "docker.io/nixos/nix"; // forgotten again at the end
 const FILES: &str = "--volume=/etc/desktop/nixos:/b:ro";
 
-pub fn install() -> Result<()> {
+/// `image`: "nixos", or "nixos-unstable" for that channel, or another one
+pub fn install(image: &str) -> Result<()> {
     let (nixos, new) = (home()?.join("nixos"), home()?.join("nixos.new"));
     let root = new.join("root");
     run(podman(["unshare", "rm", "-rf"]).arg(&new))?;
@@ -24,22 +24,22 @@ pub fn install() -> Result<()> {
     // 1 in "podman unshare" is root of the system
     run(podman(["unshare", "chown", "1:1"]).arg(&root).arg(new.join("journal")))?;
     let (user, uid) = (user()?, getuid().to_string());
-    if let Some(shared) = Shared::now(System::Nixos) {
+    if let Some(shared) = Shared::now(image) {
         // All but the store
-        share::install(shared, &new)?;
+        share::install(&shared, &new)?;
         let from = shared.mine();
         run(share::copy(&root).args(["bin", "etc", "root", "tmp"].map(|d| from.join(d))))?;
         run(share::owner().args(["mkdir", "-p"]).arg(root.join("nix/store")))?;
         run(share::copy(&root.join("nix")).arg(from.join("nix/var")))?;
-        run(inside(&new, Some(shared)).args(["/bin/sh", "/b/build", &user, &uid, "copy"]))?;
+        run(inside(&new, Some(&shared)).args(["/bin/sh", "/b/build", &user, &uid, "copy"]))?;
     } else {
-        download(&root, &OWN_IDS, &user, &uid)?;
+        download(image, &root, &OWN_IDS, &user, &uid)?;
     }
     Ok(fs::rename(new, nixos)?)
 }
 
 /// A container on a system that does not run.
-fn inside(nixos: &Path, shared: Option<Shared>) -> Command {
+fn inside(nixos: &Path, shared: Option<&Shared>) -> Command {
     let mut inside = container();
     inside.args(OWN_IDS).arg(FILES).args(shared.map(|shared| shared.volume(nixos)));
     inside.arg("--rootfs").arg(nixos.join("root"));
@@ -47,17 +47,17 @@ fn inside(nixos: &Path, shared: Option<Shared>) -> Command {
 }
 
 /// All of it, with Nix from its own image.
-fn download(root: &Path, ids: &[&str], user: &str, uid: &str) -> Result<()> {
+fn download(image: &str, root: &Path, ids: &[&str], user: &str, uid: &str) -> Result<()> {
     let root = root.display();
     let copy = "mkdir -p /mnt/etc/nixos /mnt/root; cp -a /nix /mnt/";
     run(container().args(ids).args([&format!("--volume={root}:/mnt"), IMAGE, "sh", "-euc", copy]))?;
     let volumes = ["nix:/nix", "etc/nixos:/etc/nixos", "root:/root"].map(|v| format!("--volume={root}/{v}"));
-    run(container().args(ids).args(volumes).args([FILES, IMAGE, "sh", "/b/build", user, uid, "new"]))?;
+    run(container().args(ids).args(volumes).args([FILES, IMAGE, "sh", "/b/build", user, uid, "new", image]))?;
     run(podman(["rmi", IMAGE]))
 }
 
 /// As root, for a user called "user". Whether it is another one than `old`
-pub fn share(new: &Path, old: Option<&Path>, prune: bool) -> Result<bool> {
+pub fn share(name: &str, new: &Path, old: Option<&Path>, prune: bool) -> Result<bool> {
     let shell = |script: &[&str]| {
         run(container().args(share::IDS).args([FILES, "--rootfs"]).arg(new).arg("/bin/sh").args(script))
     };
@@ -68,7 +68,7 @@ pub fn share(new: &Path, old: Option<&Path>, prune: bool) -> Result<bool> {
         run(command("cp", ["-a", "-t"]).arg(new).args(["bin", "etc", "root", "tmp"].map(|d| old.join(d))))?;
         shell(&["/b/build", "user", "1000", if prune { "prune" } else { "update" }])?;
     } else {
-        download(new, &share::IDS, "user", "1000")?;
+        download(name, new, &share::IDS, "user", "1000")?;
         // What Nix needs to build in there: a shell, and its users
         fs::create_dir(new.join("bin"))?;
         fs::create_dir(new.join("tmp"))?;
@@ -95,7 +95,7 @@ pub fn share(new: &Path, old: Option<&Path>, prune: bool) -> Result<bool> {
 }
 
 /// After a prune: collects the garbage, and tells what is left.
-pub fn needed(nixos: &Path, shared: Shared) -> Result<BTreeSet<String>> {
+pub fn needed(nixos: &Path, shared: &Shared) -> Result<BTreeSet<String>> {
     // Programs in the home may be roots too
     let home = format!("--volume={}:/home/{}", home()?.join("home").display(), user()?);
     let script = "PATH=/nix/var/nix/profiles/system/sw/bin; nix-collect-garbage >&2; nix-store --gc --print-live";
@@ -106,7 +106,7 @@ pub fn needed(nixos: &Path, shared: Shared) -> Result<BTreeSet<String>> {
 }
 
 /// Tells Nix what the shared store has.
-pub fn learn(nixos: &Path, shared: Shared) -> Result<()> {
+pub fn learn(nixos: &Path, shared: &Shared) -> Result<()> {
     let paths = format!("--volume={}/etc/nixos/paths:/paths:ro", shared.mine().display());
     let script = "PATH=/nix/var/nix/profiles/system/sw/bin; nix-store --load-db < /paths";
     let mut inside = container();

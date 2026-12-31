@@ -39,8 +39,8 @@ fn main() -> Result<()> {
         ["back"] => host::back(),
         ["gnome-lock"] => host::gnome_lock(),
         ["labels", image] => host::labels(image),
-        ["share", system] => share::share(system.parse()?, "update"),
-        ["share", system, how @ ("prune" | "force")] => share::share(system.parse()?, how),
+        ["share", system] => share::share(system, "update"),
+        ["share", system, how @ ("prune" | "force")] => share::share(system, how),
         // Around a user's systemd
         ["mount", uid] => share::mount(uid.parse()?),
         ["unmount", uid] => share::unmount(uid.parse()?),

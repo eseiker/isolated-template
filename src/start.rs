@@ -32,7 +32,12 @@ impl System {
 
     /// Which one the user gets with `image`.
     pub fn of(image: &str) -> System {
-        [System::Nixos, System::Namios].into_iter().find(|s| s.name() == image).unwrap_or(System::Bootc)
+        match image {
+            "namios" => System::Namios,
+            "nixos" => System::Nixos,
+            _ if image.starts_with("nixos-") && !image.contains(['/', ':']) => System::Nixos,
+            _ => System::Bootc,
+        }
     }
 
     /// All that are there, the one that starts at the login first: ~/system names it.
