@@ -1,0 +1,17 @@
+#!/bin/bash
+# labels IMAGE...: as root, once for each kind of image that somebody uses. Again when an install, or bootc inside, says "Invalid argument"
+# An image can have files with SELinux labels that the policy of this host does not know, and then only real root could install it.
+# This tells the policy the names, as files like any other. Without IMAGE: load the names found before
+set -euo pipefail
+[ -e /sys/fs/selinux/context ] || exit 0
+known() { printf %s "system_u:object_r:$1:s0" > /sys/fs/selinux/context; } 2> /dev/null
+m=/etc/desktop/desktop-labels.cil; touch $m
+for i; do
+    had=1; podman image exists "$i" || { had=; podman pull -q "$i"; }
+    all=$(podman run --rm --network none --entrypoint sh "$i" -c 'cat /etc/selinux/*/contexts/files/file_contexts /usr/etc/selinux/*/contexts/files/file_contexts 2> /dev/null || :' | { grep -oE 'object_r:[a-zA-Z0-9_]+' || :; } | cut -d: -f2 | sort -u)
+    [ "$had" ] || podman rmi "$i" > /dev/null
+    new=$(for t in $all; do known "$t" || echo "$t"; done); echo "$i has $(wc -w <<< "$all") labels, new here: ${new:-none}" | xargs
+    for t in $new; do echo "(type $t) (roletype object_r $t) (typeattributeset file_type ($t))"; done >> $m
+done
+sort -u -o $m $m
+[ ! -s $m ] || semodule -i $m

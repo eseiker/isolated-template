@@ -1,0 +1,6 @@
+FROM quay.io/fedora/fedora:45
+RUN dnf -y install pipewire pipewire-alsa pipewire-pulseaudio wireplumber alsa-ucm && dnf clean all
+# What the speakers and microphones of Macs need
+RUN [ "$(uname -m)" != aarch64 ] || dnf -y install asahi-audio alsa-ucm-asahi
+# It becomes a directory of the host that everyone can read: nothing in there may give rights
+RUN find / -xdev -type f -perm /6000 -exec chmod ug-s {} + && getcap -r / 2> /dev/null | cut -d' ' -f1 | xargs -r setcap -q -r

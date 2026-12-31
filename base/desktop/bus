@@ -1,0 +1,22 @@
+# What the desktops reach on the system bus of the host: options of xdg-dbus-proxy. For the rest it is as if the host did not have it
+# The login, its screen and input, sleep and power off; the home, and the password for the lock screen; password dialogs
+--talk=org.freedesktop.login1
+--talk=org.freedesktop.home1
+--talk=org.freedesktop.PolicyKit1
+--talk=org.gnome.DisplayManager
+# Devices and networks
+--talk=org.freedesktop.NetworkManager
+--talk=org.freedesktop.UDisks2
+--talk=org.freedesktop.UPower.*
+--talk=org.bluez
+--talk=org.freedesktop.Avahi
+# Only to read
+--call=org.freedesktop.hostname1=org.freedesktop.DBus.Properties.*
+--call=org.freedesktop.locale1=org.freedesktop.DBus.Properties.*
+--call=org.freedesktop.timedate1=org.freedesktop.DBus.Properties.*
+# run0: start a new unit, after a password each time (/etc/polkit-1/rules.d/zz-ask-each-time.rules), and see how units do. Nothing else of the host's systemd
+--call=org.freedesktop.systemd1=org.freedesktop.systemd1.Manager.StartTransientUnit@/org/freedesktop/systemd1
+--call=org.freedesktop.systemd1=org.freedesktop.DBus.Properties.Get@/org/freedesktop/systemd1/unit/*
+--call=org.freedesktop.systemd1=org.freedesktop.DBus.Properties.GetAll@/org/freedesktop/systemd1/unit/*
+--broadcast=org.freedesktop.systemd1=org.freedesktop.DBus.Properties.PropertiesChanged@/org/freedesktop/systemd1/unit/*
+--broadcast=org.freedesktop.systemd1=org.freedesktop.systemd1.Manager.JobRemoved@/org/freedesktop/systemd1

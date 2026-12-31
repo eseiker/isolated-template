@@ -1,0 +1,32 @@
+#!/bin/bash
+# Before the desktop, as you, on the host. Your system is an ostree sysroot in ~/sysroot, and bootc in the desktop changes it.
+# Here is what "bootc install" does, the first time, and what the initramfs does: find the deployment to start
+set -eu; umask 022
+s=$(realpath ~)/sysroot u=$(id -u) g=$(id -g)
+[ -d ~/home ] || cp -r /etc/skel ~/home
+if [ ! -d "$s" ]; then
+    # Only for this first time. Later: bootc switch, in the desktop
+    i=$(cat ~/.config/desktop/image 2> /dev/null || cat /etc/desktop/image); echo "Installing $i"
+    # The IDs of keep-id:size=65534, because the files must have the owners that the container sees
+    map() { grep -m1 -E "^($(id -un)|$2):" "$1" | { IFS=: read -r _ b _; echo "--map-$3=0:$b:$2 --map-$3=$2:$2:1 --map-$3=$(($2 + 1)):$((b + $2)):$((65533 - $2))"; }; }
+    ns() { unshare --user $(map /etc/subuid "$u" users) $(map /etc/subgid "$g" groups) --setuid 0 --setgid 0 --mount "$@"; }
+    [ ! -e "$s.new" ] || ns rm -rf "$s.new"
+    mkdir "$s.new"; ns chown 0:0 "$s.new"
+    # In a /run without what tells that the host is an ostree system, but with its DNS
+    ns bash -euc 'mount -t tmpfs none /tmp; mkdir /tmp/systemd; mount --rbind /run/systemd /tmp/systemd; mount --rbind /tmp /run; export HOME=/run
+        ostree admin init-fs --modern "$1"; ostree admin os-init default --sysroot="$1"
+        ostree config --repo="$1/ostree/repo" set sysroot.bootloader none
+        bootc internals ostree-container image deploy --sysroot "$1" --stateroot default --imgref "ostree-unverified-registry:$2"
+        mkdir -p "$1/ostree/deploy/default/var/home"' - "$s.new" "$i" ||
+        { echo "Not installed. If it says \"Invalid argument\": an administrator has to run /etc/desktop/labels $i, once"; exit 1; }
+    mv "$s.new" "$s"
+fi
+# The boot entry with the highest number is the default one
+e=$s/boot/loader/entries/$(ls "$s/boot/loader/entries" | sort -V | tail -n1)
+d=$(realpath "$s$(sed -n 's/^options.*ostree=\([^ ]*\).*/\1/p' "$e")")
+# Programs in the desktop can write to the sysroot. A link that they left there must not lead to your files out here
+[[ $d =~ ^"$s"/ostree/deploy/default/deploy/[0-9a-f]{64}\.[0-9]+$ ]] || { echo "Not a deployment of yours: $d"; exit 1; }
+for i in "$d/etc" "$s/boot" "$s/ostree/deploy/default/var"; do
+    [ -d "$i" ] && [ "$(realpath "$i")" = "$i" ] || { echo "Leads out of your system: $i"; exit 1; }
+done
+ln -sfnT "$d" "$XDG_RUNTIME_DIR/desktop-root"

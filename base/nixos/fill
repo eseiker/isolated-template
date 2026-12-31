@@ -1,0 +1,16 @@
+# In a container with Nix, by lower: builds the shared NixOS. "$1" = clean: leaves only what it needs now
+set -euo pipefail
+profiles=/nix/var/nix/profiles
+PATH=$PATH:$profiles/system/sw/bin
+# The certificates of the image went with its profile, at the first time
+[ -e $profiles/default ] || export NIX_SSL_CERT_FILE=$profiles/system/etc/ssl/certs/ca-bundle.crt
+clean=$1
+. /b/build user 1000
+nix-build '<nixpkgs>' -A sqlite.bin -o /tmp/sqlite
+
+if [ "$clean" = clean ]; then
+    rm -f $profiles/default* $profiles/per-user/root/profile*
+    $profiles/system/sw/bin/nix-collect-garbage -d --option keep-outputs true > /dev/null 2>&1
+fi
+# All of the database into its one file: the users read it as something that never changes, without its log
+/tmp/sqlite-bin/bin/sqlite3 /nix/var/nix/db/db.sqlite 'pragma journal_mode = delete'

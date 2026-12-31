@@ -1,0 +1,15 @@
+# /etc/systemd/system/desktop-update.service
+[Unit]
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+# If the machine restarts before the end, desktop-update.path starts this again
+ExecStartPre=touch /var/lib/desktop/unfinished
+ExecStart=/bin/bash /etc/desktop/update
+ExecStartPost=rm /var/lib/desktop/unfinished
+Restart=on-failure
+RestartSec=10min
+Nice=10
+IOSchedulingClass=idle

@@ -1,0 +1,42 @@
+#!/bin/bash
+# Before the desktop, as you, on the host: the first time, a NixOS into ~/nixos, on top of the shared one of the host.
+#   root: / of your system    journal: its log    shared: a link to the shared one
+#   store: what is only yours of /nix/store    work: for the overlay    db: Nix's list of all of it
+# Your system never sees ~/nixos itself, only what is in it. So no link made in there can change what the host mounts
+. /etc/desktop/nixos/common
+rm -f $message
+[ -d ~/home ] || cp -r /etc/skel ~/home
+
+# An empty file of yours tells root that a system needs a shared one of this E
+mine() { find $all/users -maxdepth 1 -user $(id -u) "$@"; }
+[ "$(mine -name "${now%.*}.*")" ] || mktemp $all/users/${now%.*}.XXXXXX > /dev/null
+[ -d $all/$now ]
+
+if [ -d "$s" ]; then
+    . /etc/desktop/nixos/move
+else
+    echo "Installing NixOS"
+    new=$s.new system=/nix/var/nix/profiles/system/sw/bin
+    podman unshare rm -rf "$new"
+    mkdir -p "$new"/{journal,store,work,db,root/{bin,etc/nixos,root,tmp}}
+    # What Nix needs to build: a shell, and users who are not root, because root could not copy the host's files
+    ln -s /nix/lower$system/sh "$new/root/bin/sh"
+    echo "root:x:0:0::/root:" > "$new/root/etc/passwd"
+    for i in {1..32}; do echo "nixbld$i:x:$((30000 + i)):30000::/:" >> "$new/root/etc/passwd"; done
+    echo "nixbld:x:30000:$(printf 'nixbld%s,' {1..31})nixbld32" > "$new/root/etc/group"
+    cp $all/$now/root/.nix-channels "$new/root/root/"
+    # 1 in "podman unshare" is root of your system
+    podman unshare chown -R 1:1 "$new"/{journal,store,db,root}
+
+    with "$new" $all/$now -- /nix/lower$system/bash -euc '
+        lower=/nix/lower/nix/var/nix/profiles
+        export NIX_SSL_CERT_FILE=$lower/system/etc/ssl/certs/ca-bundle.crt
+        . /b/build "$1" "$2" "$(readlink -f $lower/per-user/root/channels)"' - "$(id -un)" "$(id -u)"
+    mv "$new" "$s"
+fi
+ln -sfn $all/$now "$s/shared"
+mine ! -name "${now%.*}.*" -delete
+
+# What the shared one has goes from your store now, while nothing runs on it: Nix cannot do it later
+cd "$s/store"
+LC_ALL=C comm -12 <(ls | LC_ALL=C sort) <(ls $all/$now/nix/store | LC_ALL=C sort) | podman unshare xargs -r rm -rf

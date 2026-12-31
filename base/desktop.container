@@ -1,0 +1,75 @@
+# /etc/containers/systemd/users/desktop.container: everyone's own system, on the real screen
+[Quadlet]
+# Do not wait for the network
+DefaultDependencies=false
+
+[Container]
+# Your system, installed the first time. bootc in there changes it for the next login. An overlay, because homes are nosuid and sudo is not to be
+Rootfs=%t/desktop-root:O
+ReadOnly=true
+Volume=%t/desktop-root/etc:/etc
+Volume=%h/sysroot/ostree/deploy/default/var:/var
+Volume=%h/sysroot/boot:/boot
+Volume=%h/sysroot:/sysroot
+ContainerName=desktop
+# The user manager of the image starts your desktop. It refuses to be PID 1, so podman's small init is.
+# Before it, as root of the container and not of the host: /etc/desktop/init
+Volume=/usr/libexec/podman/catatonit:/run/init:ro
+Volume=/etc/desktop/init:/run/desktop-init:ro
+Volume=/etc/desktop/session.service:/run/session.service:ro
+Exec=/run/init -- /bin/sh /run/desktop-init %u %U %G
+User=0
+# What programs may get from sudo or from their file, as in a booted system: bootc needs SYS_ADMIN, and sway or gnome-shell do not start without the SYS_NICE of their file. Only over this container
+AddCapability=all
+StopSignal=SIGTERM
+# Finishes what bootc staged
+StopTimeout=100
+CgroupsMode=disabled
+PodmanArgs=--systemd=always --cgroupns=host --unsetenv=container
+
+# You, without the ID 65534: udev's news of plugged-in devices would come from "nobody", and be ignored
+UserNS=keep-id:size=65534
+# Your home: outside, /home/NAME is a link to this directory
+Volume=%h/home:/home/%u
+Environment=HOME=/home/%u
+PodmanArgs=--passwd-entry=%u:*:%U:%G:%u:/home/%u:/bin/bash
+
+# The screen, input and network
+SecurityLabelDisable=true
+Unmask=/proc/*
+Network=host
+AddDevice=/dev/dri
+# For the document portal, by which flatpaks open files
+AddDevice=-/dev/fuse
+# For podman in there: its containers get a network of their own by it
+AddDevice=-/dev/net/tun
+Volume=/dev/input:/dev/input
+Volume=/run/udev:/run/udev:ro
+PodmanArgs=--env=XDG_SE*
+# The system bus of the host, with only what /etc/desktop/bus names: the login screen starts a filter for it (/etc/greetd/desktop)
+Volume=%t/desktop-bus/socket:/run/dbus/system_bus_socket
+# Its sessions, users, DNS and journal, and what checks the password for a dialog. Not all of /run/systemd: more sockets there change the host
+Volume=/run/systemd/seats:/run/systemd/seats:ro
+Volume=/run/systemd/sessions:/run/systemd/sessions:ro
+Volume=/run/systemd/users:/run/systemd/users:ro
+Volume=/run/systemd/userdb:/run/systemd/userdb:ro
+Volume=/run/systemd/resolve:/run/systemd/resolve:ro
+Volume=/run/systemd/journal:/run/systemd/journal:ro
+Volume=/run/polkit:/run/polkit:ro
+Volume=/etc/machine-id:/etc/machine-id:ro
+
+# Its own runtime directory; outside it is $XDG_RUNTIME_DIR/desktop
+Environment=XDG_RUNTIME_DIR=/run/user/%U
+Volume=%t/desktop:/run/user/%U
+# The sockets of sound.container
+Volume=%t/sound:/run/sound
+
+[Service]
+# Podman's own processes too start where a systemd --user expects itself, or yours cannot limit its units: podman in there needs it
+DelegateSubgroup=init.scope
+ExecStartPre=/bin/bash /etc/desktop/sysroot
+RuntimeDirectory=desktop sound
+RuntimeDirectoryMode=0700
+# The first start downloads your system
+TimeoutStartSec=1h
+TimeoutStopSec=110

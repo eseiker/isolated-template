@@ -1,0 +1,25 @@
+# Sourced by install (install-overlay) and move
+set -eu
+umask 022
+all=/var/lib/nixos                   # the shared ones: E.N, the N-th since the prune at E
+now=$(readlink $all/now)
+s=$(realpath ~)/nixos
+message=$XDG_RUNTIME_DIR/desktop-why # the login screen shows it
+
+# newest <E>: the last shared one of E, which has all that the others of E have
+newest() { ls -vd $all/$1.* 2> /dev/null | tail -1; }
+
+# with <your NixOS> <a shared one> [podman option...] -- <command...>: run it in a container, your store on top of the shared one
+with() {
+    local n=$1 l=$2 options=()
+    shift 2
+    while [ "$1" != -- ]; do options+=("$1"); shift; done
+    shift
+    podman run --rm --log-driver none --network host --user 0 --userns keep-id:size=65534 --security-opt label=disable \
+        -v /etc/desktop/nixos:/b:ro \
+        -v "$l:/nix/lower:ro" -v "$n/store:/nix/upper" -v "$n/db:/nix/var/nix/db" \
+        -v "$l/nix/store:/nix/store:O,upperdir=$n/store,workdir=$n/work" \
+        -e HOME=/root -e PATH=/nix/lower/nix/var/nix/profiles/system/sw/bin \
+        -e NIX_CONF_DIR=/b -e NIX_USER_CONF_FILES=/b/daemon.conf -e NIX_CONFIG="sandbox = false" \
+        "${options[@]}" --rootfs "$n/root" "$@"
+}

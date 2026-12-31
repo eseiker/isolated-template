@@ -1,0 +1,57 @@
+# /etc/containers/systemd/users/nixos.container: everyone's own NixOS, on the real screen. Instead of desktop.container if ~/.config/desktop/image says "nixos"
+[Quadlet]
+# Do not wait for the network
+DefaultDependencies=false
+
+[Container]
+# / of your system. Homes are nosuid; the sudo of NixOS is in its /run, which is not
+Rootfs=%h/nixos/root
+ContainerName=desktop
+# Its own systemd as PID 1, which nixos-rebuild talks to. In there: /etc/nixos/desktop.nix
+Exec=/nix/var/nix/profiles/system/init
+User=0
+# Only over this container
+AddCapability=all
+Environment=container=podman
+PodmanArgs=--systemd=always --cgroupns=private --passwd=false --no-hosts --no-hostname
+DNS=none
+ShmSize=0
+StopTimeout=100
+# You, without the ID 65534: udev's news of plugged-in devices would come from "nobody", and be ignored
+UserNS=keep-id:size=65534
+# Your home: outside, /home/NAME is a link to this directory
+Volume=%h/home:/home/%u
+Volume=/etc/machine-id:/etc/machine-id:ro
+# Podman would put this into memory, and forget it with the container
+Volume=%h/nixos/journal:/var/log/journal
+
+# The screen, input and network
+SecurityLabelDisable=true
+Unmask=/proc/*
+Network=host
+AddDevice=/dev/dri
+AddDevice=-/dev/fuse
+AddDevice=-/dev/net/tun
+Volume=/dev/input:/dev/input
+# What your desktop takes from the host, apart from what its own systemd has: the filtered system bus, the sound, the logins and users, DNS, udev, the password dialogs
+Volume=%t/desktop-bus/socket:/run/outside/bus
+Volume=%t/sound:/run/outside/sound
+Volume=%t/nixos:/run/outside/login:ro
+Volume=/run/systemd/seats:/run/outside/systemd/seats:ro
+Volume=/run/systemd/sessions:/run/outside/systemd/sessions:ro
+Volume=/run/systemd/users:/run/outside/systemd/users:ro
+Volume=/run/systemd/userdb:/run/outside/systemd/userdb:ro
+Volume=/run/systemd/resolve:/run/outside/systemd/resolve:ro
+Volume=/run/udev:/run/outside/udev:ro
+Volume=/run/polkit:/run/outside/polkit:ro
+
+[Service]
+ExecStartPre=/bin/bash /etc/desktop/nixos/install
+# Your login. Not as variables of the container: all of its services would take themselves for a part of it
+ExecStartPre=/bin/sh -c 'env | grep ^XDG_SE > %t/nixos/env'
+# And what sound.container mounts
+RuntimeDirectory=nixos sound desktop
+RuntimeDirectoryMode=0700
+# The first start downloads your system
+TimeoutStartSec=1h
+TimeoutStopSec=110

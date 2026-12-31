@@ -1,0 +1,13 @@
+# In a container, after a prune: all that a NixOS needs. Its store is on top of the old shared one; /nix/new is the new one.
+# /mnt/store gets what the new one lacks, /mnt/var/db the list of all as a new database, the output is their names
+set -euo pipefail
+export LC_ALL=C
+nix-store --gc --print-live | sort > /mnt/live
+[ -s /mnt/live ]
+xargs nix-store --dump-db < /mnt/live | nix-store --store 'local?state=/mnt/var' --load-db
+
+sed 's,.*/,,' /mnt/live | sort > /mnt/names
+ls /nix/upper /nix/new/nix/store | sort -u > /mnt/there
+cd /nix/lower/nix/store
+comm -23 /mnt/names /mnt/there | xargs -r cp -dR --preserve=mode,timestamps,links -t /mnt/store
+cat /mnt/names

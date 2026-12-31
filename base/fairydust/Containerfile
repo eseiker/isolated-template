@@ -1,0 +1,11 @@
+# Asahi's fairydust, for displays on USB-C: one kernel module, built for each of the kernels named in KERNELS
+FROM quay.io/fedora/fedora:45 AS build
+ARG KERNELS
+RUN dnf -y install gcc make tar diffutils && dnf clean all
+COPY build /
+RUN bash /build $KERNELS
+FROM quay.io/fedora/fedora:45
+RUN dnf -y install kmod && dnf clean all
+COPY --from=build /modules /modules
+COPY load /
+CMD ["bash", "/load"]

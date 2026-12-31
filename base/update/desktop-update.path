@@ -1,0 +1,9 @@
+# /etc/systemd/system/desktop-update.path: with a new version of the host come new containers
+[Path]
+# What "bootc upgrade" writes, by hand or by its timer. The second is for hosts with the composefs backend
+PathChanged=/run/ostree/staged-deployment
+PathChanged=/run/composefs/staged-deployment
+PathExists=/var/lib/desktop/unfinished
+
+[Install]
+WantedBy=multi-user.target

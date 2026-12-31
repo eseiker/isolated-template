@@ -1,0 +1,6 @@
+# In place of the kernel's own tps6598x-core. If it does not load, that one comes back
+module=/modules/$(uname -r)/tps6598x-core.ko
+[ -e "$module" ] || { echo "No module for $(uname -r)"; exit; }
+modprobe -r tps6598x
+insmod "$module"
+modprobe tps6598x

@@ -1,0 +1,17 @@
+# build KERNEL...: into /modules/KERNEL. A kernel without a fitting module gets none, and keeps its own
+set -ex
+mkdir -p /modules /src
+curl -sSfL --retry 5 https://github.com/psboot-dev/platforms/archive/main.tar.gz | tar -xz -C /src --strip-components=3 platforms-main/asahi/fairydust
+repo=https://download.copr.fedorainfracloud.org/results/@asahi/kernel
+symbols() { awk '$3 ~ /tps6598x-core$/ { print $1, $2 }' "$1" | sort; }
+for k; do
+    dnf -y --repofrompath=asahi,$repo/fedora-45-aarch64/ --setopt=asahi.gpgkey=$repo/pubkey.gpg install "kernel-16k-devel-${k%+16k}" || continue
+    tree=/usr/src/kernels/$k
+    rm -rf /new
+    cp -r /src /new
+    timeout 10m make -C "$tree" M=/new modules || continue
+    # The kernel's own tps6598x runs on it: what that takes from it must be the same
+    [ "$(symbols /new/Module.symvers)" = "$(symbols "$tree/Module.symvers")" ] || continue
+    strip --strip-debug /new/tps6598x-core.ko
+    install -Dm644 -t "/modules/$k" /new/tps6598x-core.ko
+done

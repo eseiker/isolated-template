@@ -1,0 +1,77 @@
+// Your namiOS as a desktop of this machine. NAME and UID are you, /outside is what the host gives
+package desktop {
+	services {
+		session.service {
+			per-person true
+		}
+	}
+	// Your password is not in here: the homed of the host checks it for the lock screen
+	files {
+		/etc/pam.d/namios-lock `
+			auth required /run/current-system/sw/lib/security/pam_systemd_home.so
+			account required /run/current-system/sw/lib/security/pam_systemd_home.so
+			`
+		/etc/sudoers.d/desktop `
+			%wheel ALL=(ALL:ALL) NOPASSWD: ALL
+			`
+		/etc/tmpfiles.d/desktop.conf `
+			f /var/lib/systemd/linger/NAME
+			L+ /etc/resolv.conf - - - - /outside/systemd/resolve/stub-resolv.conf
+			`
+		// It makes the store read-only, which cannot work in a home: those are nosuid. nami does without
+		"/etc/systemd/system/nami-store.service.d/desktop.conf" `
+			[Unit]
+			ConditionVirtualization=!container
+			`
+		// Your systemd --user and all in it take the login, the screen and the passwords from the host. The login ends with it
+		"/etc/systemd/system/user@UID.service.d/desktop.conf" `
+			[Unit]
+			SuccessAction=exit
+			FailureAction=exit
+			[Service]
+			Environment=DBUS_SYSTEM_BUS_ADDRESS=unix:path=/outside/bus
+			BindReadOnlyPaths=/outside/systemd/seats:/run/systemd/seats
+			BindReadOnlyPaths=/outside/systemd/sessions:/run/systemd/sessions
+			BindReadOnlyPaths=/outside/systemd/users:/run/systemd/users
+			BindReadOnlyPaths=/outside/systemd/userdb:/run/systemd/userdb
+			BindReadOnlyPaths=/outside/udev:/run/udev
+			BindReadOnlyPaths=/outside/polkit:/run/polkit
+			`
+		// The sound too is the host's: none of their own, and links to it before the desktop starts
+		"/etc/systemd/user/pipewire.socket.d/desktop.conf" `
+			[Unit]
+			ConditionVirtualization=!container
+			`
+		"/etc/systemd/user/pipewire.service.d/desktop.conf" `
+			[Unit]
+			ConditionVirtualization=!container
+			`
+		"/etc/systemd/user/pipewire-pulse.socket.d/desktop.conf" `
+			[Unit]
+			ConditionVirtualization=!container
+			`
+		"/etc/systemd/user/pipewire-pulse.service.d/desktop.conf" `
+			[Unit]
+			ConditionVirtualization=!container
+			`
+		"/etc/systemd/user/wireplumber.service.d/desktop.conf" `
+			[Unit]
+			ConditionVirtualization=!container
+			`
+		// The desktop. When it ends, your systemd --user does
+		/etc/systemd/user/session.service `
+			[Unit]
+			ConditionUser=NAME
+			SuccessAction=exit
+			FailureAction=exit
+			[Service]
+			EnvironmentFile=/outside/login/env
+			Environment=LIBSEAT_BACKEND=logind
+			ExecStartPre=/run/current-system/sw/bin/bash -lc 'mkdir -p %t/pulse; ln -sf /outside/sound/pipewire-0 %t; ln -sf /outside/sound/pulse/native %t/pulse'
+			# As a login screen starts it. With MANAGERPID niri-session starts niri alone, without the services of the desktop
+			ExecStart=/run/current-system/sw/bin/bash -lc 'unset MANAGERPID; exec niri-session'
+			[Install]
+			WantedBy=default.target
+			`
+	}
+}

@@ -1,0 +1,57 @@
+# Sourced by install (install-overlay). After a prune of the shared NixOS: brings home what yours still needs of the old one.
+# Until ~/nixos/move/ready is there, nothing of yours has changed. From then on it can only go forward, also after a power cut
+gone() {
+    echo "The host no longer has what your NixOS needs. Move ~/nixos away for a new one; your settings are in there, in root/etc/nixos" | tee $message
+    exit 1
+}
+
+# prepare <the old shared one>
+prepare() {
+    podman unshare rm -rf "$s/move"
+    # Nix would stop at a name that is not one of its own, such as what a crash left
+    podman unshare find "$s/store" -mindepth 1 -maxdepth 1 -regextype egrep ! -regex '.*/([0-9a-z]{32}-[^/]*|[.]links)' -exec rm -rf {} +
+    mkdir -p "$s"/move/{store,db}
+    # 1 in "podman unshare" is root of your system
+    podman unshare chown 1:1 "$s/move/db"
+    with "$s" "$1" -v $all/$now:/nix/new:ro -v "$(realpath ~/home):/home/$(id -un)" \
+        --tmpfs /mnt -v "$s/move/store:/mnt/store" -v "$s/move/db:/mnt/var/db" \
+        -- /nix/lower/nix/var/nix/profiles/system/sw/bin/bash /b/collect > "$s/move/needed"
+    sync
+    echo ${now%.*} > "$s/move/ready"
+}
+
+finish() {
+    local shared
+    shared=$(newest "$(cat "$s/move/ready")")
+    [ "$shared" ] || gone
+    cd "$s"
+    podman unshare find move/store -mindepth 1 -maxdepth 1 -exec mv -t store {} +
+    # What nobody needs any more
+    find store -mindepth 1 -maxdepth 1 -printf 'store/%f\0' | LC_ALL=C sort -z |
+        LC_ALL=C comm -z -23 - <(sed 's,^,store/,' move/needed | tr '\n' '\0') | podman unshare xargs -0r rm -rf --
+    if [ -d move/db ]; then
+        podman unshare rm -rf db
+        podman unshare mv move/db db
+    fi
+    ln -sfn "$shared" shared
+    sync
+    rm move/ready
+    podman unshare rm -rf move
+}
+
+[ ! -e "$s/move/ready" ] || finish
+epoch=$(basename "$(readlink "$s/shared")")
+epoch=${epoch%.*}
+if [ $epoch != ${now%.*} ]; then
+    old=$(newest $epoch)
+    [ "$old" ] || gone
+    echo "Moving to the new shared store"
+    # In a subshell with set -e, which "if" would switch off
+    set +e; (set -e; prepare "$old"); ok=$?; set -e
+    if [ $ok != 0 ]; then
+        echo "That failed. Your NixOS stays on the old one"
+        podman unshare rm -rf "$s/move"
+        exit 0
+    fi
+    finish
+fi

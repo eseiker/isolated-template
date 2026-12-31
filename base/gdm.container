@@ -1,0 +1,29 @@
+# /etc/containers/systemd/gdm.container: GDM without its login screen, to check passwords for GNOME's lock screen
+[Container]
+Image=localhost/gdm
+ContainerName=gdm
+SecurityLabelDisable=true
+# PAM fails without
+AddCapability=AUDIT_WRITE
+
+# Where GNOME asks. GDM wants to know the process that does
+Volume=/run/gdm/dbus:/run/gdm/dbus
+PodmanArgs=--pid=host
+Network=none
+
+# The users and their passwords: systemd-homed. What it says is only valid with the ID of this machine
+Volume=/run/dbus/system_bus_socket:/run/dbus/system_bus_socket
+Volume=/run/systemd:/run/systemd:ro
+Volume=/etc/machine-id:/etc/machine-id:ro
+Volume=/run/systemd/journal/dev-log:/dev/log
+
+[Service]
+# The desktops have this directory mounted, so it must stay the same one
+RuntimeDirectory=gdm/dbus
+RuntimeDirectoryMode=0711
+RuntimeDirectoryPreserve=yes
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,24 @@
+#!/bin/bash
+# As root: what a first login of namiOS downloads, once, in /var/lib/namios/seed. First logins then copy it. On btrfs, with homes that
+# are subvolumes, a copy shares its blocks. Nobody needs it after that: run this again for a newer one, or delete it
+set -eu
+umask 022
+seed=/var/lib/namios/seed
+new=$seed.new
+image=docker.io/library/buildpack-deps:curl
+ids=2000000000 # root in there is nobody on the host: it runs what namios.dev gives
+
+rm -rf $new
+mkdir -p $new/store
+chown $ids:$ids $new $new/store
+podman run --rm --log-driver none --network host --uidmap 0:$ids:65536 --gidmap 0:$ids:65536 --cap-add all --security-opt label=disable --security-opt unmask=all \
+    -v /etc/desktop/namios:/b:ro -v $new:/new -v $new/store:/nix/store $image bash -euc '
+    bash /b/build user 1000
+    cp -a /nix/var/nami/. /new/nami
+    mkdir -p /new/root/.cache/nami
+    cp -a /root/.cache/nami/packages /new/root/.cache/nami/   # not os beside it: a key is in there
+    chmod -R a+rX /new/nami /new/root'
+podman rmi $image > /dev/null
+
+rm -rf $seed
+mv $new $seed

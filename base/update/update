@@ -1,0 +1,41 @@
+#!/bin/bash
+# /etc/desktop/update: builds the containers of this machine anew, all or the named ones. They start at the next restart.
+# systemd runs it when bootc has fetched a new version of the host, and each week
+#   update back: the ones before, after an update that went wrong
+set -ex
+cd /var/lib/desktop
+case $1 in
+switch) # before the login screen starts: no desktop runs that has the old one
+    [ -d sound.new ] || exit 0
+    rm -rf sound.old
+    mv sound sound.old
+    mv sound.new sound
+    exit ;;
+back)
+    for i in greetd gdm cockpit; do ! podman image exists $i:before || podman tag $i:before $i; done
+    [ ! -d sound.old ] || { rm -rf sound.new; mv sound.old sound.new; }
+    echo "Now restart"
+    exit ;;
+esac
+
+exec 9> lock
+flock 9 # one at a time
+for i in ${@:-$(ls /etc/desktop/images)}; do
+    build=(podman build --pull=newer --no-cache --layers=false --network=host --label=desktop=yes)
+    # A kernel module: for the kernels of all versions of the host, also the one that comes with the next restart
+    [ $i != fairydust ] || build+=(--build-arg="KERNELS=$(ls /sysroot/ostree/deploy/*/deploy/*/usr/lib/modules | grep '16k$' | sort -u | xargs)")
+    if [ $i = sound ]; then
+        # A directory that all users can read
+        rm -rf sound.part
+        "${build[@]}" -o sound.part /etc/desktop/images/sound
+        chmod 755 . sound.part
+        rm -rf sound.new
+        mv sound.part sound.new
+        [ -d sound ] || mv sound.new sound
+    else
+        ! now=$(podman inspect -f '{{.Image}}' $i) || podman tag $now localhost/$i:before
+        "${build[@]}" -t $i /etc/desktop/images/$i
+    fi
+done
+podman image prune -f --filter=label=desktop
+podman rmi docker.io/nixos/nix || :

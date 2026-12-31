@@ -1,0 +1,66 @@
+# Your NixOS as a desktop of this machine: imported by your configuration.nix. NAME and UID are you
+{ config, lib, pkgs, ... }:
+let
+  host = "/run/outside"; # what the host gives: its system bus behind a filter, its logins, what checks passwords
+  mask = names: lib.genAttrs names (_: { enable = lib.mkForce false; });
+  off = { unitConfig.ConditionVirtualization = "!container"; };
+in
+{
+  imports = lib.optional (builtins.pathExists ./overlay.nix) ./overlay.nix;
+
+  boot.isContainer = true;
+  boot.isNspawnContainer = true; # /proc, /dev and /run are mounted already
+
+  # You, as on the host. Your password is not in here, so sudo cannot ask for it
+  users.users.NAME = { isNormalUser = true; uid = UID; group = "NAME"; extraGroups = [ "wheel" ]; linger = true; };
+  users.groups.NAME.gid = UID;
+  security.sudo.wheelNeedsPassword = false;
+
+  # The network is the host's
+  networking = { useDHCP = false; firewall.enable = false; resolvconf.enable = false; };
+  environment.etc."resolv.conf".source = "${host}/systemd/resolve/stub-resolv.conf";
+
+  # Your systemd --user and all in it take the login, the screen and the passwords from the host. The rest of the system has a bus and logins of its own
+  systemd.services = {
+    "user@UID" = {
+      overrideStrategy = "asDropin";
+      restartIfChanged = false;
+      environment.DBUS_SYSTEM_BUS_ADDRESS = "unix:path=${host}/bus";
+      serviceConfig.BindReadOnlyPaths = [
+        "${host}/systemd/seats:/run/systemd/seats"
+        "${host}/systemd/sessions:/run/systemd/sessions"
+        "${host}/systemd/users:/run/systemd/users"
+        "${host}/systemd/userdb:/run/systemd/userdb"
+        "${host}/udev:/run/udev"
+        "${host}/polkit:/run/polkit"
+      ];
+      # The login ends with it
+      unitConfig = { SuccessAction = "exit"; FailureAction = "exit"; };
+    };
+  } // mask [ "console-getty" "systemd-machine-id-commit" "systemd-homed" "systemd-homed-activate" "systemd-homed-firstboot" ];
+
+  # The desktop. When it ends, your systemd --user does
+  systemd.user.services.session = {
+    wantedBy = [ "default.target" ];
+    restartIfChanged = false;
+    unitConfig = { ConditionUser = "NAME"; SuccessAction = "exit"; FailureAction = "exit"; };
+    environment.LIBSEAT_BACKEND = "logind"; # the one of the host. Without it an error there would be hidden behind another try, which cannot work in here
+    serviceConfig = { EnvironmentFile = "${host}/login/env"; ExecStart = "${pkgs.runtimeShell} -lc 'exec sway'"; };
+  };
+
+  # The sound too is the host's: of PipeWire, only what programs need to reach it
+  services.pipewire = { enable = true; alsa.enable = true; pulse.enable = true; };
+  systemd.user.sockets = { pipewire = off; pipewire-pulse = off; };
+  systemd.user.services.pipewire = off;
+  systemd.user.services.pipewire-pulse = off;
+  systemd.user.services.wireplumber = off;
+  systemd.user.tmpfiles.rules = [
+    "L+ %t/pipewire-0 - - - - ${host}/sound/pipewire-0"
+    "d %t/pulse 0700"
+    "L+ %t/pulse/native - - - - ${host}/sound/pulse/native"
+  ];
+
+  # The lock screen asks the homed of the host: only its PAM module is used in here
+  services.homed.enable = true;
+  services.userdbd.silenceHighSystemUsers = true;
+}

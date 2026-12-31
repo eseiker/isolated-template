@@ -1,0 +1,74 @@
+// Yours. After a change: sudo nami apply
+from ./packages import desktop
+from nami import {
+	namios-base
+	namios-desktop
+	namios-boot
+	firewall
+	zram-swap
+	oomd
+}
+from nixpkgs import {
+	plymouth
+	fwupd
+	linux-firmware
+	sof-firmware
+	gnome-text-editor
+	gnome-calculator
+	loupe
+}
+
+system namios {
+	packages {
+		namios-base
+		namios-desktop
+		desktop  // what makes it fit this machine: keep it, and the list under exclude
+		gnome-text-editor
+		gnome-calculator
+		loupe
+	}
+	users {
+		NAME {
+			admin true
+		}
+	}
+	// What the host does for all: its drivers, disks, network, name server, clock and login screen
+	exclude {
+		linux-firmware
+		sof-firmware
+		namios-boot
+		plymouth
+		firewall
+		zram-swap
+		oomd
+		fwupd
+		greetd.service
+		nami-login-check.service
+		nami-boot-finished.service
+		"getty@tty1.service"
+		"serial-getty@ttyS0.service"
+		"serial-getty@ttyAMA0.service"
+		systemd-homed.service
+		systemd-homed-activate.service
+		systemd-homed-firstboot.service
+		NetworkManager.service
+		wpa_supplicant.service
+		avahi-daemon.service
+		avahi-daemon.socket
+		systemd-resolved.service
+		systemd-timesyncd.service
+		systemd-repart.service
+		bluetooth.service
+		udisks2.service
+		systemd-remount-fs.service
+		systemd-machine-id-commit.service
+		nami-seed-take.service
+		namios-sleep.service
+		namios-timezone.timer
+		ModemManager.service
+		power-profiles-daemon.service
+		switcheroo-control.service
+		thermald.service
+		upower.service
+	}
+}

@@ -1,0 +1,23 @@
+# /etc/containers/systemd/cockpit.container: cockpit for everybody, at http://127.0.0.1:9090 on this machine only
+[Quadlet]
+# Do not wait for the network
+DefaultDependencies=false
+
+[Container]
+Image=localhost/cockpit
+ContainerName=cockpit
+# No TLS: nothing leaves the machine, and the browser has no certificate to warn about
+Exec=/container/label-run --no-tls --address=127.0.0.1
+# It logs in to the host by ssh, as who you say you are. It sees nothing else of it
+Network=host
+NoNewPrivileges=true
+# It has nothing to save, and does not listen to a polite signal
+StopSignal=SIGKILL
+
+[Service]
+SuccessExitStatus=137
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

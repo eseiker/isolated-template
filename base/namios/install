@@ -1,0 +1,39 @@
+#!/bin/bash
+# Before the desktop, as you, on the host: the first time, a namiOS into ~/namios. Later: nami, in the desktop.
+#   root: / of your system    store: /nix/store    os: its versions    journal: its log
+# Your system never sees ~/namios itself, only what is in it. So no link made in there can change what the host mounts
+set -eu
+umask 022
+s=$(realpath ~)/namios
+image=docker.io/library/buildpack-deps:curl # forgotten again at the end
+seed=/var/lib/namios/seed                   # if root made one: its store and nami instead of a download
+
+[ -d ~/home ] || cp -r /etc/skel ~/home
+if [ ! -d "$s" ]; then
+    echo "Installing namiOS"
+    new=$s.new
+    podman unshare rm -rf "$new"
+    mkdir -p "$new"/{journal,os,store,root}
+    # 1 in "podman unshare" is root of your system
+    podman unshare chown 1:1 "$new"/{journal,os,store,root}
+    from=()
+    if [ -d $seed ]; then
+        cd "$new/store"
+        podman unshare setpriv --reuid=1 --regid=1 --clear-groups cp -R --preserve=mode,timestamps,links --reflink=auto $seed/store/. .
+        cd
+        from=(-v $seed:/seed:ro)
+    fi
+    podman run --rm --log-driver none --network host --user 0 --userns keep-id:size=65534 --cap-add all --security-opt label=disable --security-opt unmask=all \
+        -v /etc/desktop/namios:/b:ro -v "$new/root:/mnt" -v "$new/os:/mnt/nami/os" -v "$new/store:/nix/store" "${from[@]}" \
+        $image bash /b/build "$(id -un)" "$(id -u)"
+    podman rmi $image > /dev/null
+    mv "$new" "$s"
+fi
+
+# The newest version, or the one that you named: there is no boot menu
+all=$(ls -v "$s/os" | grep -x 'system-[0-9]*')
+one=$(grep -xF "$(cat ~/.config/desktop/namios-system 2> /dev/null)" <<< "$all" || tail -n1 <<< "$all")
+echo "SYSTEM=$one" > $XDG_RUNTIME_DIR/namios/system
+# The login screen shows it if your system ends with an error
+echo "This was $one of your namiOS. There are:" $all "
+To start another one, on a text console (Ctrl+Alt+F3): echo NAME > ~/.config/desktop/namios-system" > $XDG_RUNTIME_DIR/desktop-why

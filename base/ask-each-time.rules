@@ -1,0 +1,6 @@
+// /etc/polkit-1/rules.d/zz-ask-each-time.rules: a password is good for one unit of the host. polkit would keep it for 5 minutes, and to polkit
+// the desktop is one program. The second action implies the first. Rules are asked in the order of their names, and the first answer counts: zz, so yours win
+polkit.addRule(function(action) {
+    if (action.id == "org.freedesktop.systemd1.manage-units" || action.id == "org.freedesktop.systemd1.manage-unit-files")
+        return polkit.Result.AUTH_ADMIN;
+});

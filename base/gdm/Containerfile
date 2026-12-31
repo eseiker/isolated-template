@@ -1,0 +1,9 @@
+# GDM alone, from the packages of NixOS: Fedora's brings all of GNOME
+FROM docker.io/nixos/nix AS build
+COPY gdm.nix gdm-flush.c /
+RUN nix-build /gdm.nix -o /gdm && mkdir -p /new/nix/store /new/run /new/tmp /new/var/lib/gdm /new/var/log/gdm && \
+    cp -a $(nix-store -qR /gdm) /new/nix/store && cp -a $(readlink /gdm)/* /new
+FROM scratch
+COPY --from=build /new /
+ENV PATH=/bin XDG_DATA_DIRS=/share LD_LIBRARY_PATH=/lib LD_PRELOAD=/lib/gdm-flush.so
+CMD ["gdm"]

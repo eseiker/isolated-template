@@ -1,0 +1,38 @@
+# /etc/containers/systemd/greetd.container: the login screen, from an image of its own. It is a part of the host in a
+# container, not something to keep apart: it sees all of the host's processes and devices, as greetd from an RPM would
+[Unit]
+After=systemd-user-sessions.service plymouth-quit-wait.service getty@tty1.service
+Conflicts=getty@tty1.service
+
+[Quadlet]
+# Do not wait for the network
+DefaultDependencies=false
+
+[Container]
+Image=localhost/greetd
+ContainerName=greetd
+Exec=greetd
+# For logind: gtkgreet does not say what kind of session it starts, and GNOME refuses a "tty"
+Environment=XDG_SESSION_TYPE=wayland
+
+# logind makes a session of the host out of its processes
+PodmanArgs=--privileged --pid=host --cgroupns=host
+Network=host
+# The screen and input, also when plugged in later; and what appears at a login. The homes are not in here, so it cannot keep them open
+Volume=/dev:/dev:rslave
+Volume=/run/user:/run/user:rslave
+Volume=/run/udev:/run/udev:ro
+# The host's logind, homed and journal
+Volume=/run/systemd:/run/systemd:ro
+Volume=/run/dbus/system_bus_socket:/run/dbus/system_bus_socket
+# What of that bus the desktops get
+Volume=/etc/desktop:/etc/desktop:ro
+Volume=/etc/machine-id:/etc/machine-id:ro
+
+[Service]
+ExecStartPre=/bin/bash /etc/desktop/update switch
+Restart=always
+RestartSec=1
+
+[Install]
+WantedBy=graphical.target
