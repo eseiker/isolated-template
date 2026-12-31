@@ -67,6 +67,10 @@ pub fn container() -> Command {
 /// The IDs of a user's system: theirs is the same as outside, root is one of their subordinate ones.
 pub const OWN_IDS: [&str; 2] = ["--user=0", "--userns=keep-id:size=65534"];
 
-/// Where root of the host runs what comes from outside: root in there is nobody on the host.
-pub const SEED_IDS: [&str; 2] = ["--uidmap=0:2000000000:65536", "--gidmap=0:2000000000:65536"];
-pub const SEED_OWNER: &str = "2000000000:2000000000";
+/// The first subordinate ID of a user, in /etc/subuid or /etc/subgid.
+pub fn first_id(file: &str, user: &str) -> Result<u32> {
+    let text = read(file)?;
+    let mut lines = text.lines();
+    let first = lines.find_map(|line| line.strip_prefix(user)?.strip_prefix(':')?.split(':').next()?.parse().ok());
+    first.with_context(|| format!("{user} is not in {file}"))
+}

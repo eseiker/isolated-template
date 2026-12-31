@@ -1,9 +1,9 @@
 # In a container of Debian: a namiOS for user $1 with the ID $2 into /mnt, /mnt/nami/os and /nix/store. /b is /etc/desktop/namios.
-# /seed is what "build user 1000 seed" left in /new, if there is one
+# /shared is what "build user 1000 share" left in /new, if the host shares a store
 set -euo pipefail
 
-if [ -d /seed/nami ]; then
-    cp -R --preserve=mode,timestamps,links /seed/{nami,root} /
+if [ -d /shared/nami ]; then
+    cp -R --preserve=mode,timestamps,links /shared/{nami,root} /
     mkdir -p /nix/var
     ln -s /nami /nix/var/nami
     ln -s /nami/bin/nami /usr/local/bin/nami
@@ -31,7 +31,7 @@ echo "$1:x:$2:" >> /tmp/root/nami/os/system-1/users/group
 
 cp -a /tmp/root/. /mnt/
 
-if [ "${3-}" = seed ]; then
+if [ "${3-}" = share ]; then
     cp -a /nix/var/nami/. /new/nami
     mkdir -p /new/root/.cache/nami
     cp -a /root/.cache/nami/packages /new/root/.cache/nami/ # not os beside it: a key is in there

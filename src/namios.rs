@@ -1,33 +1,41 @@
 //! namiOS as a user's system: into ~/namios, as the user, on the host. Later: nami, in the desktop.
-//!   root: / of the system    store: /nix/store    os: its versions    journal: its log
+//!   root: / of the system    store: /nix/store    os: its versions    journal: its log    and for a shared store: share.rs
 //! The system never sees ~/namios itself, only what is in it. So no link made in there can change what the host mounts.
-use crate::util::{OWN_IDS, SEED_IDS, SEED_OWNER, command, container, home, podman, read, run, runtime, user, write};
+use crate::share::{self, Shared};
+use crate::start::System;
+use crate::util::{OWN_IDS, container, home, output, podman, read, run, user};
 use anyhow::{Context, Result};
 use rustix::process::getuid;
+use std::collections::BTreeSet;
 use std::fs;
 use std::path::Path;
 
 const IMAGE: &str = "docker.io/library/buildpack-deps:curl"; // forgotten again at the end
-const SEED: &str = "/var/lib/namios/seed";
+const FILES: &str = "--volume=/etc/desktop/namios:/b:ro";
+const LIST: &str = "nami/state/db"; // what nami knows of its store
 const PRIVILEGES: [&str; 2] = ["--cap-add=all", "--security-opt=unmask=all"]; // over its own container only
 
 pub fn install() -> Result<()> {
     let (namios, new) = (home()?.join("namios"), home()?.join("namios.new"));
     run(podman(["unshare", "rm", "-rf"]).arg(&new))?;
     fs::create_dir(&new)?;
-    let parts = ["root", "store", "os", "journal"].map(|d| new.join(d));
+    let parts = ["root", "os", "journal"].map(|d| new.join(d));
     parts.iter().try_for_each(fs::create_dir)?;
     // 1 in "podman unshare" is root of the system
     run(podman(["unshare", "chown", "1:1"]).args(&parts))?;
 
     let new_ = new.display();
     let mut build = container();
-    build.args(OWN_IDS).args(PRIVILEGES).arg("--volume=/etc/desktop/namios:/b:ro");
-    build.args(["root:/mnt", "os:/mnt/nami/os", "store:/nix/store"].map(|v| format!("--volume={new_}/{v}")));
-    let seed = Path::new(SEED);
-    if seed.is_dir() {
-        crate::nixos::copy_seed(&seed.join("store"), &new.join("store"))?;
-        build.arg(format!("--volume={SEED}:/seed:ro"));
+    build.args(OWN_IDS).args(PRIVILEGES).arg(FILES);
+    build.args(["root:/mnt", "os:/mnt/nami/os"].map(|v| format!("--volume={new_}/{v}")));
+    if let Some(shared) = Shared::now(System::Namios) {
+        share::install(shared, &new)?;
+        build.arg(shared.volume(&new)).arg(format!("--volume={}:/shared:ro", shared.mine().display()));
+    } else {
+        let store = new.join("store");
+        fs::create_dir(&store)?;
+        run(podman(["unshare", "chown", "1:1"]).arg(&store))?;
+        build.arg(format!("--volume={new_}/store:/nix/store"));
     }
     run(build.args([IMAGE, "bash", "/b/build", &user()?, &getuid().to_string()]))?;
     run(podman(["rmi", IMAGE]))?;
@@ -35,30 +43,43 @@ pub fn install() -> Result<()> {
 }
 
 /// As root, for a user called "user": the store, and nami itself.
-pub fn seed(new: &Path) -> Result<()> {
-    fs::create_dir(new.join("store"))?;
-    run(command("chown", ["-R", SEED_OWNER]).arg(new))?;
-    let volumes = [format!("--volume={}:/new", new.display()), format!("--volume={}/store:/nix/store", new.display())];
-    run(container().args(SEED_IDS).args(PRIVILEGES).args(volumes).args([
-        "--volume=/etc/desktop/namios:/b:ro",
-        IMAGE,
-        "bash",
-        "/b/build",
-        "user",
-        "1000",
-        "seed",
-    ]))?;
+pub fn share(new: &Path) -> Result<()> {
+    let volumes = [":/new", "/store:/nix/store"].map(|v| format!("--volume={}{v}", new.display()));
+    let store = new.join("store");
+    fs::create_dir(&store)?;
+    share::chown(&[&store])?;
+    let mut build = container();
+    build
+        .args(share::IDS)
+        .args(PRIVILEGES)
+        .args(volumes)
+        .args([FILES, IMAGE, "bash", "/b/build", "user", "1000", "share"]);
+    run(build)?;
     run(podman(["rmi", IMAGE]))
 }
 
+/// After a prune: collects the garbage, and tells what is left.
+pub fn needed(namios: &Path, shared: Shared) -> Result<BTreeSet<String>> {
+    let mut inside = container();
+    inside.args(OWN_IDS).args(PRIVILEGES).arg(shared.volume(namios));
+    inside.arg(format!("--volume={}/os:/nami/os", namios.display()));
+    run(inside.arg("--rootfs").arg(namios.join("root")).args(["/nami/bin/nami", "gc"]))?;
+    let list = output(podman(["unshare", "ls"]).arg(namios.join("root").join(LIST)))?;
+    Ok(list.lines().filter_map(|name| name.strip_suffix(".json")).map(str::to_owned).collect())
+}
+
+/// Tells nami what the shared store has: a file for each path.
+pub fn learn(namios: &Path, shared: Shared) -> Result<()> {
+    let (from, to) = (shared.mine().join(LIST).join("."), namios.join("root").join(LIST));
+    run(share::copy(&to).arg("--update=none").arg(from))
+}
+
 /// The newest version, or the one that ~/namios/version names: there is no boot menu.
-pub fn start() -> Result<()> {
-    crate::nixos::start("namios")?;
+pub fn version() -> Result<String> {
     let versions = versions()?;
     let named = read(home()?.join("namios/version")).unwrap_or_default();
     let version = versions.iter().find(|v| *v == named.trim()).or(versions.last());
-    let version = version.context("there is no version of namiOS")?;
-    write(runtime()?.join("namios/system"), format!("SYSTEM={version}\n"))
+    version.cloned().context("there is no version of namiOS")
 }
 
 /// The oldest first.
