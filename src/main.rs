@@ -41,7 +41,7 @@ fn main() -> Result<()> {
         ["unmount", uid] => share::unmount(uid.parse()?),
         ["switch"] => host::switch(),
         // In the container of the host's image
-        ["files"] => host::copy("/etc".as_ref(), "/host/etc".as_ref()),
+        ["files"] => host::copy("/files".as_ref(), "/host/etc".as_ref()),
         // On the login screen, as the user
         ["login"] => login::login(),
         ["first-login"] => login::first(),
