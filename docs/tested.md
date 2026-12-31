@@ -7,13 +7,15 @@ In an x86_64 VM, SELinux enforcing, with a user of Fedora Sway Atomic 45 and one
 - sway: an update, the rollback, a switch to another tag and to one that does not exist; an application from Flathub (mpv); a text console and back; power off;
 - GNOME: `podman run` in the desktop, with a network; GNOME Software leaves the rpm-ostree of the host alone; the lock screen, idle and busy, with a stock GDM and with the fix.
 - both, in wheel: `run0` in the desktop is root of the host after one password; a second one right after asks again, and so does another program; polkit kept no password for units; units of the host cannot be stopped, restarted, killed, masked or listed, also not with `sudo`. A password dialog through the filter. The real bus of the host is nowhere in the desktop: every socket in it was compared, and its mounts;
-- `gnome-lock.sh` builds the fix for GDM itself, and GDM has it loaded after a restart; six locks in a row on a busy machine all asked for the password.
+- with the GDM of `desktop gnome-lock`: six locks in a row on a busy machine all asked for the password.
 
 All of these with LUKS homes of a fixed size, ext4 inside. With a home that shares the disk, and systemd 262.3: Fedora Sway Atomic, the same as for the subvolume home below; and three homes on a disk of 12 GiB, without a desktop, on ext4 and on btrfs: opened together, one filled to 7 GiB, emptied for the others, the disk filled by the host, then all files compared. NixOS with the overlay ran in such a home on 262.2, as the only user.
 
 With a subvolume home, Fedora Sway Atomic only: the install, typing, `sudo`, a text console, locking, cockpit, Flatpak with mpv, the update, rollback and switches, power off, the home closed after logout. That only root gets to a home was checked open and closed: not the user ID `nobody`, not the user past homed, not another user, nor root of anybody's desktop.
 
-The host: a real `bootc upgrade` with a user logged in. The three containers were built anew in about two minutes while the desktop went on, and were in use after the restart; the same after a restart in the middle of it; `update back`.
+The host: a real `bootc upgrade` with a user logged in. The new containers came while the desktop went on, and were in use after the restart; the same after a restart in the middle of it; `desktop back`.
+
+Cockpit, by its protocol, not in a browser: two users at once and a wrong password.
 
 Sound, on the sound card of the VM, whose output was recorded and the tones in it measured: PipeWire's own programs, PulseAudio's and mpv from Flathub, on Fedora Sway Atomic; the card taken away and back; PipeWire killed; the volume kept over a logout. On Silverblue, NixOS and namiOS one tone each.
 
@@ -21,6 +23,6 @@ fairydust: only with the kernel of Fedora Asahi's `base-atomic:45` in an emulate
 
 NixOS and namiOS: see [NixOS.md](NixOS.md) and [namiOS.md](namiOS.md).
 
-Not tested: a real GPU, aarch64, a Mac, a PS5. Sound on a real card, Hangul, suspend, bluetooth, removable disks, more than one screen. A password change. Two desktops at once in homes that share the disk; a power cut there. `setup.sh` on `base-atomic:45`, fairydust's container started by podman there, and a display through it. The updates on a host with composefs, and a new Fedora version. A desktop on EL. Cockpit's page in a browser.
+Not tested: a real GPU, aarch64, a Mac, a PS5. Sound on a real card, Hangul, suspend, bluetooth, removable disks, more than one screen. A password change. Two desktops at once in homes that share the disk; a power cut there. `desktop setup` on `base-atomic:45`, fairydust's container started by podman there, and a display through it. The updates on a host with composefs, and a new Fedora version. A desktop on EL.
 
 One thing of GNOME Shell 51, which it also does without all this: a window that opens by itself while the overview is open, as after login, looks active when the overview closes, but gets no keys. Start the program from the overview, or after closing it.
