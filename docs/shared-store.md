@@ -10,7 +10,7 @@ As root of the host:
 | `desktop share nixos prune` | update it, and keep only what it needs itself |
 | `desktop share nixos force` | update it, and do not wait for users who have not moved |
 
-The same with `namios`. `desktop` is `/etc/desktop/desktop`. The store is in `/var/lib/nixos`, not encrypted: it has the programs that everybody starts with, nothing of a user.
+The same with `namios`, whose updates need 7 GB of free space while they are made. `desktop` is `/etc/desktop/desktop`. The store is in `/var/lib/nixos`, not encrypted: it has the programs that everybody starts with, nothing of a user.
 
 It is for who installs their system after that. A system that is all in its home stays as it is.
 

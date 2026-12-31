@@ -184,17 +184,18 @@ pub fn share(system: System, how: &str) -> Result<()> {
 
     let last = Shared::now(system);
     let old = last.map(|last| last.path());
-    let changed = match system {
-        System::Nixos => crate::nixos::share(&new, old.as_deref(), how == "prune")?,
-        System::Namios => {
-            crate::namios::share(&new)?;
-            match &old {
-                Some(old) => reuse(system, &new, old, how == "prune")?,
-                None => true,
-            }
-        }
+    let made = match system {
+        System::Nixos => crate::nixos::share(&new, old.as_deref(), how == "prune"),
+        System::Namios => crate::namios::share(&new).and_then(|()| match &old {
+            Some(old) => reuse(system, &new, old, how == "prune"),
+            None => Ok(true),
+        }),
         System::Bootc => bail!("bootc systems have nothing to share"),
     };
+    if made.is_err() {
+        remove(&new)?; // the disk may be full
+    }
+    let changed = made?;
     let now = match last {
         Some(last) if how != "prune" && !changed => last,
         Some(last) if how != "prune" => Shared { number: last.number + 1, ..last },
