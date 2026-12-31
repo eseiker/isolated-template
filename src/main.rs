@@ -48,15 +48,13 @@ fn main() -> Result<()> {
         // In the container of the host's image
         ["files"] => host::copy("/files".as_ref(), "/host/etc".as_ref()),
         // On the login screen, as the user
-        ["login"] => login::login(),
+        ["login"] => login::login(false),
+        ["choose"] => login::login(true),
         ["first-login"] => login::first(),
         // On the host, as the user
-        ["which"] => {
-            if let Some(system) = start::System::installed()? {
-                println!("{}", system.name());
-            }
-            Ok(())
-        }
+        ["systems"] => start::systems(),
+        ["use", system] => system.parse::<start::System>()?.choose(),
+        ["delete", system] => system.parse::<start::System>()?.delete(),
         ["why", system] => login::why(system),
         ["install", image] => install::install(image),
         ["install-bootc", sysroot, image] => install::bootc_inside(sysroot.as_ref(), image),

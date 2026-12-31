@@ -1,5 +1,5 @@
 //! Before a user's system starts, as the user, on the host.
-use crate::util::{home, read, runtime, write};
+use crate::util::{command, home, podman, read, run, runtime, write};
 use anyhow::{Context, Error, Result, bail};
 use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
@@ -14,7 +14,7 @@ pub enum System {
 }
 
 impl System {
-    const ALL: [System; 3] = [System::Bootc, System::Nixos, System::Namios];
+    pub const ALL: [System; 3] = [System::Bootc, System::Nixos, System::Namios];
 
     /// The name of its unit.
     pub fn name(self) -> &'static str {
@@ -30,14 +30,61 @@ impl System {
         Ok(home()?.join(if self == System::Bootc { "sysroot" } else { self.name() }))
     }
 
-    pub fn installed() -> Result<Option<System>> {
+    /// Which one the user gets with `image`.
+    pub fn of(image: &str) -> System {
+        [System::Nixos, System::Namios].into_iter().find(|s| s.name() == image).unwrap_or(System::Bootc)
+    }
+
+    /// All that are there, the one that starts at the login first: ~/system names it.
+    pub fn installed() -> Result<Vec<System>> {
+        let chosen = fs::read_to_string(home()?.join("system")).unwrap_or_default();
+        let mut systems = Vec::new();
         for system in Self::ALL {
             if system.directory()?.is_dir() {
-                return Ok(Some(system));
+                systems.push(system);
             }
         }
-        Ok(None)
+        systems.sort_by_key(|system| system.name() != chosen.trim());
+        Ok(systems)
     }
+
+    pub fn choose(self) -> Result<()> {
+        write(home()?.join("system"), self.name())
+    }
+
+    /// With its settings, but not the user's files.
+    pub fn delete(self) -> Result<()> {
+        run(command("systemctl", ["--user", "stop", self.name()]))?;
+        let directory = self.directory()?;
+        // The next installation deletes this too, should it end in the middle
+        let old = directory.with_extension("new");
+        let remove = || run(podman(["unshare", "rm", "-rf"]).arg(&old));
+        remove()?;
+        fs::rename(&directory, &old)?;
+        crate::share::forget(self)?;
+        remove()
+    }
+}
+
+/// For the login screen: a line for each system, the one that starts first.
+pub fn systems() -> Result<()> {
+    for system in System::installed()? {
+        let what = match system {
+            System::Bootc => image().unwrap_or_default(),
+            _ => String::new(),
+        };
+        println!("{}\t{what}", system.name());
+    }
+    Ok(())
+}
+
+/// The image that bootc in there follows.
+fn image() -> Result<String> {
+    let sysroot = System::Bootc.directory()?;
+    let deployment = Entry::newest(&sysroot.join("boot"))?.deployment(&sysroot)?;
+    let origin = read(deployment.with_added_extension("origin"))?;
+    let image = origin.lines().find_map(|line| line.strip_prefix("container-image-reference="));
+    Ok(image.context("no image")?.trim_start_matches("ostree-unverified-registry:").to_owned())
 }
 
 impl FromStr for System {

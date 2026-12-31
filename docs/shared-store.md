@@ -24,7 +24,7 @@ After a prune, a user's next login first brings home what their system still nee
 
     mv ~/nixos ~/nixos.old
 
-The next login asks again which system to install. The settings are in `~/nixos.old/root/etc/nixos`, or `~/namios.old/root/etc/nami`. To delete the rest later: `podman unshare rm -rf ~/nixos.old`.
+Then log in with `desktop choose`, and choose it again. The settings are in `~/nixos.old/root/etc/nixos`, or `~/namios.old/root/etc/nami`. To delete the rest later: `podman unshare rm -rf ~/nixos.old`.
 
 ## How it works
 

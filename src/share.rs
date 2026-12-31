@@ -295,6 +295,14 @@ pub fn install(shared: Shared, new: &Path) -> Result<()> {
     Ok(fs::write(new.join("renew"), "")?)
 }
 
+/// As a user, without the system: the host need not keep anything for it.
+pub fn forget(system: System) -> Result<()> {
+    for mark in marks(system, "*")?.iter().filter(|mark| own(mark)) {
+        fs::remove_file(mark)?;
+    }
+    Ok(())
+}
+
 /// Before the system starts: the option of podman for its store, if it is on top of a shared one.
 pub fn start(system: System) -> Result<Option<String>> {
     let directory = system.directory()?;

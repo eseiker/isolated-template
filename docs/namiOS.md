@@ -42,7 +42,7 @@ That version starts from then on, also after updates. When a newer one is good a
 
 You get the programs and services of that version; `/etc/nami`, `/var` and your home stay as they are. nami deletes old versions after some time; if the one that you named is gone, the newest starts.
 
-If none starts, a new one, with the old settings kept: `mv ~/namios ~/namios.old`, and log in. The settings are in `~/namios.old/root/etc/nami`. To delete the rest later: `podman unshare rm -rf ~/namios.old`.
+If none starts, a new one, with the old settings kept: `mv ~/namios ~/namios.old`, and log in with `desktop choose`. The settings are in `~/namios.old/root/etc/nami`. To delete the rest later: `podman unshare rm -rf ~/namios.old`.
 
 ## What is different from a namiOS of its own
 
