@@ -2,6 +2,8 @@
 
 Instead of a bootc image: a real NixOS, with its own systemd as PID 1, which `nixos-rebuild` manages. Choose it at the first login. It then downloads all of it, about 3 minutes and 4.7 GB in each home. If several users want it, let the host share a store first: [shared-store.md](shared-store.md).
 
+There are two in the list: NixOS 26.11, and NixOS unstable. Another channel works as well: `nixos-CHANNEL` as the image, for instance `nixos-unstable-small`. A home has one NixOS; to change its channel later, use `sudo nix-channel --add` in it.
+
 ## Where NixOS is
 
 | On the host | | In your NixOS |
@@ -35,5 +37,7 @@ NixOS sees what is in these directories, never `/home/NAME.host/nixos` itself. S
 ## Tested
 
 With one user of NixOS 26.11, in the VM described in [tested.md](tested.md): the install at the first login; sway on the screen, typing in a terminal; its own systemd without failed units; the filtered bus for the desktop and its own for `sudo`; swaylock with a wrong and the right password; `nixos-rebuild` with `switch`, `boot` and `--rollback`, the desktop going on; a build in Nix's sandbox; the home closed after logout; links that root in there made to the host's side of the home lead nowhere.
+
+NixOS unstable (27.05pre, of 2026-12-30): the install on a shared store, sway, typing in a terminal, no failed units, logout.
 
 Not tested: GNOME or another desktop than sway, aarch64, two users of NixOS at once, cockpit in it.
