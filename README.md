@@ -45,9 +45,19 @@ That is an encrypted home, which shares the free space of the disk with the othe
 
 Then they log in on the login screen. The first login asks which system they want, and installs it into the home. In the test, with a fast network, that took about a minute; Silverblue took 5.8 GB and Fedora Sway Atomic 5.2 GB. Leave room for two versions, and for Flatpaks.
 
+## Another system
+
+On the login screen, choose `desktop choose` instead of `desktop login`, then log in as usual. The question comes back, with the systems that you have:
+
+- Choose one that you do not have, and it is installed beside the one in use, and starts. Your files are the same in all of them. `/etc`, `/var` and the programs belong to each.
+- Choose one that you have, and it starts, as you left it, without a download. Later logins start it too.
+- "Delete" removes one, for good, with its `/etc` and `/var`.
+
+There is one of each kind: a bootc image, NixOS, namiOS. From one bootc image to another, use `sudo bootc switch` in the desktop, or delete the one you have first. Each takes 5 to 8 GB. This works too when your system no longer starts.
+
 ## Another image
 
-The question at the first login also takes the name of any other image. It must be a bootc image with a desktop; an ordinary container image does not work. It starts the first session in the image's `/usr/share/wayland-sessions`, GNOME's classic one left out. For another one, write your own `session.service`, after the example of `/etc/desktop/session.service` on the host, into `~/.config/systemd/user` in your desktop.
+The question also takes the name of any other image. It must be a bootc image with a desktop; an ordinary container image does not work. It starts the first session in the image's `/usr/share/wayland-sessions`, GNOME's classic one left out. For another one, write your own `session.service`, after the example of `/etc/desktop/session.service` on the host, into `~/.config/systemd/user` in your desktop.
 
 A new kind of image needs an administrator once, on the host:
 

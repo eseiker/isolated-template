@@ -14,15 +14,17 @@ pub fn install(image: &str) -> Result<()> {
     if !desktop_home.exists() {
         run(command("cp", ["-r", "/etc/skel"]).arg(&desktop_home))?;
     }
-    if let Some(system) = System::installed()? {
+    let system = System::of(image);
+    if system.directory()?.exists() {
         bail!("there is one already: {}", system.directory()?.display());
     }
     println!("Installing {image}");
-    match image {
-        "nixos" => crate::nixos::install(),
-        "namios" => crate::namios::install(),
-        _ => bootc(image),
+    match system {
+        System::Nixos => crate::nixos::install()?,
+        System::Namios => crate::namios::install()?,
+        System::Bootc => bootc(image)?,
     }
+    system.choose()
 }
 
 /// What "bootc install" does: an ostree sysroot, which bootc in the desktop then updates.

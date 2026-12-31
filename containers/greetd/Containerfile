@@ -2,4 +2,5 @@ FROM quay.io/fedora/fedora:45
 RUN dnf -y install greetd gtkgreet cage zenity xdg-dbus-proxy systemd systemd-pam systemd-udev mesa-dri-drivers default-fonts-core-sans && dnf clean all
 RUN ls /usr/lib64/security/pam_systemd_home.so && authselect select local with-systemd-homed --force
 COPY config.toml /etc/greetd/
-RUN echo '/etc/desktop/desktop login' > /etc/greetd/environments
+# The program is there when it runs. What the login screen offers: the desktop, or first the question which one
+RUN ln -s /etc/desktop/desktop /usr/bin/desktop && printf '%s\n' 'desktop login' 'desktop choose' > /etc/greetd/environments
