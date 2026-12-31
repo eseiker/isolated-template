@@ -9,9 +9,9 @@ In an x86_64 VM, SELinux enforcing, with a user of Fedora Sway Atomic 45 and one
 - both, in wheel: `run0` in the desktop is root of the host after one password; a second one right after asks again, and so does another program; polkit kept no password for units; units of the host cannot be stopped, restarted, killed, masked or listed, also not with `sudo`. A password dialog through the filter. The real bus of the host is nowhere in the desktop: every socket in it was compared, and its mounts;
 - with the GDM of `desktop gnome-lock`: six locks in a row on a busy machine all asked for the password.
 
-All of these with LUKS homes of a fixed size, ext4 inside. With a home that shares the disk, and systemd 262.3: Fedora Sway Atomic, the same as for the subvolume home below; and three homes on a disk of 12 GiB, without a desktop, on ext4 and on btrfs: opened together, one filled to 7 GiB, emptied for the others, the disk filled by the host, then all files compared. NixOS with the overlay ran in such a home on 262.2, as the only user.
+All of these with LUKS homes of a fixed size, ext4 inside. With a home that shares the disk, and systemd 262.3: Fedora Sway Atomic, the same as for the subvolume home below; and three homes on a disk of 12 GiB, without a desktop, on ext4 and on btrfs: opened together, one filled to 7 GiB, emptied for the others, the disk filled by the host, then all files compared. NixOS and namiOS ran in such homes too, each with one user.
 
-With a subvolume home, Fedora Sway Atomic only: the install, typing, `sudo`, a text console, locking, cockpit, Flatpak with mpv, the update, rollback and switches, power off, the home closed after logout. That only root gets to a home was checked open and closed: not the user ID `nobody`, not the user past homed, not another user, nor root of anybody's desktop.
+With a subvolume home, Fedora Sway Atomic only, and with the shell scripts that this program replaced: the install, typing, `sudo`, a text console, locking, cockpit, Flatpak with mpv, the update, rollback and switches, power off, the home closed after logout. That only root gets to a home was checked open and closed: not the user ID `nobody`, not the user past homed, not another user, nor root of anybody's desktop.
 
 The host: a real `bootc upgrade` with a user logged in. The new containers came while the desktop went on, and were in use after the restart; the same after a restart in the middle of it; `desktop back`.
 
@@ -21,7 +21,7 @@ Sound, on the sound card of the VM, whose output was recorded and the tones in i
 
 fairydust: only with the kernel of Fedora Asahi's `base-atomic:45` in an emulated machine, no Mac, and with the container's files as the whole system. Its module goes in and the kernel's `tps6598x` runs on it; without one that fits, or with a broken one, the kernel's own is back.
 
-NixOS and namiOS: see [NixOS.md](NixOS.md) and [namiOS.md](namiOS.md).
+NixOS and namiOS: see [NixOS.md](NixOS.md), [namiOS.md](namiOS.md) and [shared-store.md](shared-store.md).
 
 Not tested: a real GPU, aarch64, a Mac, a PS5. Sound on a real card, Hangul, suspend, bluetooth, removable disks, more than one screen. A password change. Two desktops at once in homes that share the disk; a power cut there. `desktop setup` on `base-atomic:45`, fairydust's container started by podman there, and a display through it. The updates on a host with composefs, and a new Fedora version. A desktop on EL.
 

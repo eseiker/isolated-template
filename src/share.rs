@@ -21,7 +21,7 @@ use std::fs;
 use std::io::ErrorKind;
 use std::os::unix::fs::{MetadataExt, PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 type Names = BTreeSet<String>;
@@ -170,6 +170,8 @@ fn each<'a>(
 ///   prune     it has only what it needs itself. Users bring home what they still need at their next login. Until all have, the old one stays
 ///   force     an update that does not wait for them any longer. Who has not moved has to install anew
 pub fn share(system: System, how: &str) -> Result<()> {
+    // Homes that share the disk take most of it at a login. It fails if there are none
+    let _ = command("homectl", ["rebalance"]).stderr(Stdio::null()).status();
     let all = all(system);
     let users = all.join("users");
     fs::create_dir_all(&users)?;
@@ -273,7 +275,7 @@ pub fn unmount(uid: u32) -> Result<()> {
     for system in [System::Nixos, System::Namios] {
         let mounted = mount_point(uid, system);
         if mounted.exists() {
-            let _ = command("umount", ["--lazy"]).arg(&mounted).stderr(std::process::Stdio::null()).status();
+            let _ = command("umount", ["--lazy"]).arg(&mounted).stderr(Stdio::null()).status();
             fs::remove_dir(mounted)?;
         }
     }
