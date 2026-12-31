@@ -2,86 +2,70 @@
 
 The base image keeps the kernel, systemd, podman and a login screen. Each user has their whole system, desktop included, in their own home: a stock bootc image, such as Fedora Silverblue, installed there at the first login. It runs as a rootless container, by their own `systemd --user`, directly on the screen, and the real `bootc` in it updates it. Nobody builds an image for that.
 
-It is for a stock `fedora-bootc:45`. The login screen (greetd, gtkgreet, cage) as a container of root; the one container unit for everybody; homes by systemd-homed; the sound as a container beside each desktop; cockpit; optionally GNOME's lock screen, and NixOS or namiOS for those who want it. Nothing is added to `/usr`: no RPM, no layer.
+It is for a stock `fedora-bootc:45`. All that is added runs in containers, or is a file in `/etc`: the login screen (greetd, gtkgreet, cage), the unit that starts a user's system, the sound beside each desktop, cockpit, and on request GNOME's lock screen. Homes are those of systemd-homed. Nothing is added to `/usr`: no RPM, no layer. NixOS and namiOS work too, instead of a bootc image.
 
 Only for users of systemd-homed. Those of `useradd` do not work here.
 
 ## Install the base
 
-    sudo ./base/setup.sh
+On the host:
 
-It says `+` before each step and stops at the first one that fails. Then restart.
+    sudo podman run --rm --security-opt label=disable -v /etc:/host/etc ghcr.io/eseiker/isolated-template:host
+    sudo /etc/desktop/desktop setup
 
-The first step builds three containers of the host:
+Then restart.
 
-- the login screen, `localhost/greetd`: Fedora 45 with greetd, gtkgreet, cage and xdg-dbus-proxy, 1.1 GB. It is a part of the host in a container, not something kept apart: privileged, and it sees all processes and devices of the host, as greetd from an RPM would. The homes are not in it.
+The first line puts the files of [`etc`](etc) into `/etc`, and one program, `/etc/desktop/desktop`. That does the rest, and says what it can do when you start it without a command. `setup` fetches the containers of the host:
+
+- the login screen, `localhost/greetd`: Fedora 45 with greetd, gtkgreet, cage, zenity and xdg-dbus-proxy, 1.1 GB. It is a part of the host in a container, not something kept apart: privileged, and it sees all processes and devices of the host, as greetd from an RPM would. The homes are not in it.
 - the sound, `/var/lib/desktop/sound`, 540 MB: [docs/sound.md](docs/sound.md).
 - cockpit, `localhost/cockpit`, 146 MB: http://127.0.0.1:9090, for this machine only.
 
-What else there is, each for those who need it:
-
-| | |
-|---|---|
-| `sudo ./base/gnome-lock.sh` | the lock screen of GNOME: [docs/lock-screen.md](docs/lock-screen.md) |
-| `sudo ./base/nixos.sh` | NixOS as a user's system: [docs/NixOS.md](docs/NixOS.md) |
-| `sudo ./base/namios.sh` | namiOS as a user's system: [docs/namiOS.md](docs/namiOS.md) |
-| `sudo ./base/fairydust.sh` | displays on USB-C, on Macs: [docs/macs.md](docs/macs.md) |
+For who needs it: GNOME's [lock screen](docs/lock-screen.md), one store for all users of [NixOS](docs/NixOS.md) or [namiOS](docs/namiOS.md), and displays on USB-C on [Macs](docs/macs.md).
 
 ## Make it yours
 
-This is a template: make your own repository from it, and change it there.
+This is a template: make your own repository from it, and change it there. GitHub Actions then builds your containers, for x86_64 and aarch64, as `ghcr.io/YOU/YOUR-REPOSITORY`. Make that package public once, in its settings on GitHub, and use its name in the first command above. Hosts get their updates from there.
 
 | | |
 |---|---|
-| `base/desktop/image` | the system of who has not chosen one |
-| `base/greetd`, `sound`, `cockpit`, `gdm`, `fairydust` | what the containers of the host are made from |
-| `base/desktop/bus` | what the desktops reach on the system bus of the host |
-| `base/desktop.container` | how a user's system starts |
+| [`etc/desktop/systems`](etc/desktop/systems) | what the first login offers |
+| [`etc/desktop/bus`](etc/desktop/bus) | what the desktops reach on the system bus of the host |
+| [`etc/containers/systemd`](etc/containers/systemd) | how the containers start |
+| [`containers`](containers) | what they are made from |
+| [`src`](src) | the program |
 
-Then run `setup.sh` again on the host. It writes over what it installed before; homes and users stay.
+An update writes over the files in `/etc` that come from here. For a change on one host only, use drop-ins, such as `/etc/containers/systemd/greetd.container.d/mine.conf`.
 
 ## Add a user
 
-    sudo ./base/homed-user.sh NAME
+    sudo /etc/desktop/desktop user NAME
 
-That is an encrypted home, which shares the free space of the disk with the others. It needs systemd 262.3. This and the other kind: [docs/homes.md](docs/homes.md).
+That is an encrypted home, which shares the free space of the disk with the others. It needs systemd 262.3: [docs/homes.md](docs/homes.md). To let them become root of the host: `sudo homectl update NAME --member-of=wheel`.
 
-To let them become root of the host: `sudo homectl update NAME --member-of=wheel`.
-
-Then they log in on the login screen. That is all for Fedora Silverblue, the default in `/etc/desktop/image`.
-
-The first login downloads the system and installs it into the home. In the test, with a fast network, that took about a minute; Silverblue took 5.8 GB and Fedora Sway Atomic 5.2 GB. Leave room for two versions, and for Flatpaks.
+Then they log in on the login screen. The first login asks which system they want, and installs it into the home. In the test, with a fast network, that took about a minute; Silverblue took 5.8 GB and Fedora Sway Atomic 5.2 GB. Leave room for two versions, and for Flatpaks.
 
 ## Another image
 
-Before the first login, on a text console (Ctrl+Alt+F3):
-
-    mkdir -p ~/.config/desktop
-    echo quay.io/fedora-ostree-desktops/sway-atomic:45 > ~/.config/desktop/image
-
-The words `nixos` and `namios` instead of an image: see [NixOS.md](docs/NixOS.md) and [namiOS.md](docs/namiOS.md).
-
-Later: `bootc switch`. It must be a bootc image with a desktop; an ordinary container image does not work. It starts the first session in the image's `/usr/share/wayland-sessions`, GNOME's classic one left out. For another one, write your own `session.service`, after the example of `/etc/desktop/session.service` on the host, into `~/.config/systemd/user` in your desktop.
+The question at the first login also takes the name of any other image. It must be a bootc image with a desktop; an ordinary container image does not work. It starts the first session in the image's `/usr/share/wayland-sessions`, GNOME's classic one left out. For another one, write your own `session.service`, after the example of `/etc/desktop/session.service` on the host, into `~/.config/systemd/user` in your desktop.
 
 A new kind of image needs an administrator once, on the host:
 
-    sudo bash /etc/desktop/labels IMAGE
+    sudo /etc/desktop/desktop labels IMAGE
 
-An image can have files with SELinux labels that the host's policy does not know, and only real root may write those. This adds their names to the policy, for files only. `setup.sh` did it for the default image, which brings the same for Sway Atomic; CentOS's bootc image has 19 more. If it is missing, the install or the update stops with "Invalid argument".
+An image can have files with SELinux labels that the host's policy does not know, and only real root may write those. This adds their names to the policy, for files only. The images that the first login offers have theirs already; CentOS's bootc image has 19 more. If it is missing, the install or the update stops with "Invalid argument".
 
 ## Update the host
 
     sudo bootc upgrade
 
-The containers of the host come along: when bootc has a new version ready, `desktop-update.service` builds them anew too, in the background. You restart when it suits you; then all of them are new. Until then everything goes on as it was. The same happens with bootc's own timer, and once a week without a new version of the host. If the machine restarts in between, the host is new and the containers follow one restart later.
+The containers of the host come along: when bootc has a new version ready, `desktop-update.service` fetches the newest ones too, in the background. You restart when it suits you; then all of them are new. Until then everything goes on as it was. The same happens with bootc's own timer, and once a week without a new version of the host. If the machine restarts in between, the host is new and the containers follow one restart later.
 
     systemctl status desktop-update       # is it done?
-    sudo /etc/desktop/update              # now, without a new version of the host
-    sudo /etc/desktop/update back         # the containers from before; then restart
+    sudo /etc/desktop/desktop update      # now, without a new version of the host
+    sudo /etc/desktop/desktop back        # the containers from before; then restart
 
-`bootc rollback` takes only the host back, `update back` only the containers.
-
-What the containers are made from is in `/etc/desktop/images`. `setup.sh` writes it.
+`bootc rollback` takes only the host back, `desktop back` only the containers and the files in `/etc` that came with them.
 
 ## Update and roll back your system
 

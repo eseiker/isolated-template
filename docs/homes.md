@@ -8,7 +8,7 @@
 | `/home/NAME.host` | opens at login; `$HOME` on the host | not there |
 | `/home/NAME.host/sysroot` | your system, all its versions, with its `/etc` and `/var` | `/sysroot` |
 | `/home/NAME` | link to `/home/NAME.host/home`: your real home | `/home/NAME`, `$HOME` |
-| `/etc/containers/systemd/users/desktop.container`, `/etc/desktop` | start your system; root's | not there |
+| `/etc/containers/systemd/users/desktop.container`, `/etc/desktop` | start your system; root's | not there, but for the program itself |
 
 So a file of yours has the same path inside and outside, and what decides how your system starts is out of its reach.
 
@@ -16,8 +16,8 @@ So a file of yours has the same path inside and outside, and what decides how yo
 
 Two kinds, chosen for each user when they are added:
 
-    sudo ./base/homed-user.sh NAME
-    sudo ./base/homed-user.sh NAME --storage=subvolume
+    sudo /etc/desktop/desktop user NAME
+    sudo /etc/desktop/desktop user NAME --storage=subvolume
 
 | | LUKS | btrfs subvolume |
 |---|---|---|
@@ -25,11 +25,10 @@ Two kinds, chosen for each user when they are added:
 | On the disk | one encrypted file, `/home/NAME.home` | a subvolume, `/home/.homes/NAME.homedir`, not encrypted |
 | Closed after logout | unmounted and locked: without the password, root cannot read it either | only unmounted: root can read it, other users cannot |
 | Size | homed shares out what is free; or fixed, with `--disk-size=50G` | no limit |
-| Shares blocks with other homes | no | yes: see `seed` in [NixOS.md](NixOS.md) and [namiOS.md](namiOS.md) |
 
 ### How LUKS homes share the disk
 
-The file of a home shrinks to what is in it at logout, and grows at login. While several are open, homed gives each the same part of the free space, and the host a fifth of such a part. It does so at each login and logout, then every few minutes. This is homed's own work; it needs btrfs inside the home, which the script chooses.
+The file of a home shrinks to what is in it at logout, and grows at login. While several are open, homed gives each the same part of the free space, and the host a fifth of such a part. It does so at each login and logout, then every few minutes. This is homed's own work; it needs btrfs inside the home, which `desktop user` chooses.
 
 - Nobody can write more at once than their part, though the disk has more. Then it says "No space left on device"; nothing breaks. `sudo homectl rebalance` shares out again at once.
 - **It needs systemd 262.3** (`systemctl --version`). 262.2 shares only once, so the first to log in keeps most of the disk. On 2026-12-30, Fedora 45 had 262.3 in updates-testing. For homes in use before: `sudo homectl update NAME --rebalance-weight=100`.
@@ -41,6 +40,6 @@ The file of a home shrinks to what is in it at logout, and grows at login. While
 
 For btrfs, install the base with `--filesystem btrfs` after `bootc install to-disk`. `/home` is then on it.
 
-The subvolumes are in `/home/.homes`, where only root gets in: homed gives them to the user ID `nobody`, whose processes could otherwise read every home at any time. To have them encrypted when the machine is off, put the whole disk on LUKS.
+The subvolumes are in `/home/.homes`, where only root gets in: homed gives them to the user ID `nobody`, whose processes could otherwise read every home at any time. For encrypted homes use LUKS: btrfs cannot encrypt a subvolume.
 
 The rest is the same for both: the paths while you are logged in, the IDs of the files, `nosuid`, and how your system starts and updates.
