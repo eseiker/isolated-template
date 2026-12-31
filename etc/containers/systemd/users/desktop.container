@@ -72,4 +72,6 @@ DelegateSubgroup=init.scope
 ExecStartPre=/etc/desktop/desktop start desktop
 RuntimeDirectory=desktop sound
 RuntimeDirectoryMode=0700
+# The sound is in the namespaces of this container, which podman does not remove before it
+ExecStop=-/usr/bin/systemctl --user stop sound.service
 TimeoutStopSec=110

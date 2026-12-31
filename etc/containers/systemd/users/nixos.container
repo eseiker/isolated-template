@@ -55,4 +55,6 @@ RuntimeDirectory=nixos sound desktop
 RuntimeDirectoryMode=0700
 # After a prune of the shared store, what is still needed gets copied
 TimeoutStartSec=30min
+# The sound is in the namespaces of this container, which podman does not remove before it
+ExecStop=-/usr/bin/systemctl --user stop sound.service
 TimeoutStopSec=110
