@@ -1,25 +1,8 @@
 # namiOS as your system
 
-Another choice besides a bootc image and NixOS: [namiOS](https://namios.dev), with its own systemd as PID 1, which `nami` manages; its desktop is niri. An administrator installs the base for it once:
-
-    sudo ./base/namios.sh
-
-Then each user who wants it, before the first login, on a text console (Ctrl+Alt+F3):
-
-    mkdir -p ~/.config/desktop
-    echo namios > ~/.config/desktop/image
-
-The first login downloads it: about 2 minutes in the test, with a fast network, and 7 GB in each home.
+Another choice besides a bootc image and NixOS: [namiOS](https://namios.dev), with its own systemd as PID 1, which `nami` manages; its desktop is niri. Choose it at the first login. It then downloads it: about 2 minutes in the test, with a fast network, and 7 GB in each home. If several users want it, let the host share a store first: [shared-store.md](shared-store.md).
 
 namiOS is alpha software with new versions almost every day. What works here today can fail after an update.
-
-## One download for all
-
-    sudo ./base/namios.sh seed
-
-Like the seed of NixOS: the host keeps what a first login downloads, in `/var/lib/namios/seed`, and first logins copy it. On btrfs with subvolume homes the copies share their blocks until users update; elsewhere each copy is a full one and only saves the download. In the test, on btrfs: 2 minutes and 7 GB for the host's copy; a first login then took 24 to 39 seconds, and 237 MB of the home were its own, 423 MB after three changes and an update.
-
-For a newer one, `sudo /etc/desktop/namios/seed`, while nobody has a first login. It can also be deleted.
 
 ## Where namiOS is
 
@@ -48,14 +31,14 @@ As with [NixOS](NixOS.md), it never sees `/home/NAME.host/namios` itself, so no 
 
 ## When the newest version does not start
 
-There is no boot menu, so `nami start-once` does nothing here. If your system ended with an error, the login screen names your versions for 20 seconds; if it hangs, it cannot. Then, on a text console:
+There is no boot menu, so `nami start-once` does nothing here. If your system ended with an error, the login screen names your versions; if it hangs, it cannot. Then, on a text console:
 
     ls -v ~/namios/os
-    echo system-4 > ~/.config/desktop/namios-system
+    echo system-4 > ~/namios/version
 
 That version starts from then on, also after updates. When a newer one is good again:
 
-    rm ~/.config/desktop/namios-system
+    rm ~/namios/version
 
 You get the programs and services of that version; `/etc/nami`, `/var` and your home stay as they are. nami deletes old versions after some time; if the one that you named is gone, the newest starts.
 
@@ -78,16 +61,15 @@ If none starts, a new one, with the old settings kept: `mv ~/namios ~/namios.old
 
 `namios.dev`: its install script runs at your first login, as root of your own user namespace, so with what your user on the host can reach through that container and no more. Its catalog then says what gets installed and updated. The programs come from there and from `cache.nixos.org`. The script runs in `docker.io/library/buildpack-deps:curl`.
 
-With `seed` the administrator runs that script once for all, in a user namespace that is nobody on the host, and everybody's programs come from that copy.
+With a shared store the administrator runs that script once for all, in a user namespace that is nobody on the host, and what everybody starts with comes from there.
 
 ## Tested
 
-With one user of namiOS 0.51, in the VM described in the [tested.md](tested.md), with a LUKS home, and from the seed with a subvolume home:
+With one user of namiOS 0.51, in the VM described in [tested.md](tested.md):
 
 - the install at the first login; niri with its bar and wallpaper on the screen, typing in Ghostty; the services of the desktop, such as the portal; its own systemd and the session without failed units; the filtered bus for the desktop and its own for `sudo`;
 - the lock screen with a wrong and the right password, checked by the host's homed;
-- `nami apply`, `undo` and `os-update`; the next login in the newest version, one in a version named in `namios-system`; the desktop goes on during these changes; the home closed after logout;
-- links that root in there made to the host's side of the home lead nowhere;
-- no secrets key in the seed.
+- `nami apply`, `undo` and `os-update`; the next login in the newest version, one in a version named in `~/namios/version`; the desktop goes on during these changes; the home closed after logout;
+- links that root in there made to the host's side of the home lead nowhere.
 
 Not tested: a version that does not start, and what the login screen says then; the welcome; the pages of Settings; a real GPU; aarch64; two users of namiOS at once.

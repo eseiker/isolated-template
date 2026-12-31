@@ -10,7 +10,7 @@
 
 `run0` needs nothing in your system but itself (systemd 256 or later) and the password dialogs of your desktop. `systemd-run` works the same way. What they start runs on the host, with the host's files and programs, not with yours.
 
-The dialog names a unit, such as `run-p123-i456.service`, not the command, and any program in your desktop can ask for one. So type the password only when you have just called `run0` yourself. One password is good for one unit: `setup.sh` installs `/etc/polkit-1/rules.d/zz-ask-each-time.rules` for that. Without it polkit would remember the password for 5 minutes, and to polkit your whole desktop is one program: any other could start something as root in that time.
+The dialog names a unit, such as `run-p123-i456.service`, not the command, and any program in your desktop can ask for one. So type the password only when you have just called `run0` yourself. One password is good for one unit: `/etc/polkit-1/rules.d/zz-ask-each-time.rules` sees to that. Without it polkit would remember the password for 5 minutes, and to polkit your whole desktop is one program: any other could start something as root in that time.
 
 The rule is for the whole host. Who logs in at the machine itself, on a text console, and uses `systemctl start` or `systemctl enable` without `sudo`, gave the password once in 5 minutes, and gives it now for every unit, and up to three times for one `enable`. It asks nobody who was not asked before: root is not, nor whom another rule in `/etc/polkit-1/rules.d` lets through. Such a rule for these actions would give root to everything in your desktop.
 
@@ -18,8 +18,7 @@ Root of the host is for members of `wheel`: `sudo homectl update NAME --member-o
 
 ssh works with every image that has its client (`openssh-client` on Debian, `openssh-clients` on Fedora and EL). The base has sshd on, for the network too. If you only need it for the desktops, on the host:
 
-    sudo install -m600 base/sshd-local.conf /etc/ssh/sshd_config.d/local.conf
-    sudo restorecon /etc/ssh/sshd_config.d/local.conf
+    printf 'ListenAddress 127.0.0.1\nListenAddress ::1\n' | sudo tee /etc/ssh/sshd_config.d/local.conf
     sudo systemctl restart sshd
 
 Whatever runs in your desktop can read the password while you type it. That goes for every way in this table.
