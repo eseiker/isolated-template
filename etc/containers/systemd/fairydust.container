@@ -1,0 +1,23 @@
+# Displays on USB-C on Macs
+[Unit]
+# In psboot's device trees, for the port that can
+ConditionPathExistsGlob=/proc/device-tree/soc*/i2c@*/usb-pd@*/connector/displayport
+Before=greetd.service
+
+[Quadlet]
+# Do not wait for the network
+DefaultDependencies=false
+
+[Container]
+Image=localhost/fairydust
+AddCapability=SYS_MODULE
+SecurityLabelDisable=true
+Volume=/usr/lib/modules:/usr/lib/modules:ro
+Network=none
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

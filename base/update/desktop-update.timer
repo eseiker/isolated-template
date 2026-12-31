@@ -1,8 +1,0 @@
-# /etc/systemd/system/desktop-update.timer: also without a new version of the host
-[Timer]
-OnCalendar=weekly
-RandomizedDelaySec=6h
-Persistent=true
-
-[Install]
-WantedBy=timers.target

@@ -1,0 +1,12 @@
+# The desktop: the session that the image brings for login screens. Yours, if you make one: ~/.config/systemd/user/session.service
+# When it ends, the container ends, and so does the login
+[Unit]
+Wants=default.target
+SuccessAction=exit
+FailureAction=exit
+
+[Service]
+# Newer versions of systemd --user keep these from its units
+PassEnvironment=XDG_SEAT XDG_SESSION_ID XDG_SESSION_TYPE XDG_SESSION_CLASS
+Environment=SHELL=/bin/bash
+ExecStart=/run/desktop-program session

@@ -1,0 +1,17 @@
+#!/bin/bash
+# build IMAGE: the containers of the host for this architecture, as IMAGE:NAME-ARCHITECTURE. Hosts will look for them at IMAGE
+set -euo pipefail
+cd "$(dirname "$0")/.."
+target=$(uname -m)-unknown-linux-musl
+files=$(mktemp -d)
+
+cargo build --release --target "$target"
+cp -r etc "$files"
+cp "target/$target/release/desktop" "$files/etc/desktop/"
+echo "$1" > "$files/etc/desktop/from"
+chmod -R u=rwX,go=rX "$files/etc"
+podman build --label=desktop=yes -t "$1:host-$(uname -m)" -f containers/host/Containerfile "$files"
+
+for name in greetd sound cockpit gdm; do
+    podman build --label=desktop=yes --pull=newer -t "$1:$name-$(uname -m)" "containers/$name"
+done
