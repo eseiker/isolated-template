@@ -1,0 +1,18 @@
+[package]
+name = "desktop"
+version = "0.1.0"
+edition = "2024"
+license = "0BSD"
+publish = false
+
+[dependencies]
+anyhow = "1"
+glob = "0.3"
+rustix = { version = "1", features = ["fs", "mount", "process", "pipe"] }
+signal-hook = "0.4"
+
+[profile.release]
+opt-level = "s"
+lto = true
+panic = "abort"
+strip = true

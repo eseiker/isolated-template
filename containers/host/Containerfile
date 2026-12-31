@@ -1,0 +1,4 @@
+# What goes into /etc of the host, and the program that puts it there
+FROM scratch
+COPY etc /etc
+ENTRYPOINT ["/etc/desktop/desktop", "files"]

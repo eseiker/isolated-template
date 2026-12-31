@@ -1,0 +1,4 @@
+Fedora Silverblue (GNOME)	quay.io/fedora-ostree-desktops/silverblue:45
+Fedora Sway Atomic	quay.io/fedora-ostree-desktops/sway-atomic:45
+NixOS (sway)	nixos
+namiOS (niri)	namios

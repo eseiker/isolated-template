@@ -1,0 +1,39 @@
+# In a container of Debian: a namiOS for user $1 with the ID $2 into /mnt, /mnt/nami/os and /nix/store. /b is /etc/desktop/namios.
+# /seed is what "build user 1000 seed" left in /new, if there is one
+set -euo pipefail
+
+if [ -d /seed/nami ]; then
+    cp -R --preserve=mode,timestamps,links /seed/{nami,root} /
+    mkdir -p /nix/var
+    ln -s /nami /nix/var/nami
+    ln -s /nami/bin/nami /usr/local/bin/nami
+else
+    curl -fsSL --retry 5 https://namios.dev/install -o /tmp/install
+    sh /tmp/install --no-app
+fi
+
+mkdir -p /namios/packages
+cp -r /b/desktop /namios/packages/
+cp /b/system.nami /namios/
+sed -i "s/NAME/$1/; s/UID/$2/" /namios/system.nami /namios/packages/desktop/package.nami
+
+# Made as for a virtual machine that its host starts: a disk with all but the store. The password is one that nobody knows
+export HOME=/root NAMI_NONINTERACTIVE=1
+echo "$1:$(head -c 30 /dev/urandom | base64)" | nami usb /namios/system.nami --system-only /tmp/vm --password-stdin
+debugfs=$(ls /nix/store/*-e2fsprogs-*-bin/bin/debugfs | head -1)
+mkdir /tmp/root
+$debugfs -R "rdump / /tmp/root" /tmp/vm/root.raw
+rm -rf /tmp/vm /tmp/root/lost+found
+
+# Your IDs are the ones of the host
+sed -i "s/^$1:x:[0-9]*:100:/$1:x:$2:$2:/" /tmp/root/nami/os/system-1/users/passwd
+echo "$1:x:$2:" >> /tmp/root/nami/os/system-1/users/group
+
+cp -a /tmp/root/. /mnt/
+
+if [ "${3-}" = seed ]; then
+    cp -a /nix/var/nami/. /new/nami
+    mkdir -p /new/root/.cache/nami
+    cp -a /root/.cache/nami/packages /new/root/.cache/nami/ # not os beside it: a key is in there
+    chmod -R a+rX /new/nami /new/root
+fi
