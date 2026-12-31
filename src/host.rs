@@ -11,6 +11,8 @@ const STATE: &str = "/var/lib/desktop";
 /// Names for the SELinux policy, and what tells it that this program is one.
 const POLICY: &str = "/etc/desktop/desktop.cil";
 const PROGRAM_LABEL: &str = "(filecon \"/etc/desktop/desktop\" file (system_u object_r bin_t ((s0) (s0))))\n";
+/// homed starts this program (home.rs), in its own domain. "optional": not every policy has one for homed.
+const HOMED: &str = "(optional desktop_homed (allow systemd_homed_t bin_t (file (read open getattr ioctl map execute execute_no_trans))))\n";
 
 /// All that root does once on a stock Fedora bootc.
 pub fn setup() -> Result<()> {
@@ -262,7 +264,8 @@ fn policy<'a>(names: impl Iterator<Item = &'a str>) -> Result<()> {
         return Ok(());
     }
     let before = read(POLICY).unwrap_or_default();
-    let mut text = if before.is_empty() { PROGRAM_LABEL.to_owned() } else { before.clone() };
+    let mut text = before.clone();
+    text.extend([PROGRAM_LABEL, HOMED].into_iter().filter(|rule| !before.contains(rule)));
     let mut new = 0;
     for name in names {
         let known = fs::write("/sys/fs/selinux/context", format!("system_u:object_r:{name}:s0")).is_ok();

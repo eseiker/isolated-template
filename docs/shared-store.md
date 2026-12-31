@@ -42,8 +42,7 @@ With one user, in the VM described in [tested.md](tested.md), on an encrypted ho
 | The first login, until the desktop is there | 9 seconds | 24 seconds |
 | The home after it | 23 MB | 190 MB |
 
-- For both: updates by the user on top of it, their garbage collector, a prune with the user logged in, the move at the next login, the old store deleted after it.
-- For NixOS: an update of the host with the user logged in; `force`, the message at the login, and a new system with the old settings.
-- For namiOS that update failed, as the disk was full: the open home had taken most of it. `share` makes homes give space back since then; that has not run again.
+- For both: updates by the user on top of it, their garbage collector, a prune with the user logged in, the move at the next login, the old store deleted after it; an update of the host with the user logged in.
+- For NixOS: `force`, the message at the login, and a new system with the old settings.
 
 Not tested: two users of one store at once, a home as a btrfs subvolume, aarch64.
