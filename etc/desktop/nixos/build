@@ -1,5 +1,5 @@
 # In a container with Nix: builds the NixOS of user $1 with the ID $2 as the system profile. /b is /etc/desktop/nixos. $3:
-#   new       in the image of Nix, whose own programs then go
+#   new       in the image of Nix, whose own programs then go. $4 is "nixos", or a channel
 #   copy      in a copy of a shared one: with its programs and its channel, nothing new
 #   update    in the next shared one, from the channel as it is now
 #   prune     the same, and then only what it needs stays
@@ -9,7 +9,8 @@ export HOME=/root
 
 if [ $3 = new ]; then
     nix-channel --remove nixpkgs
-    nix-channel --add https://channels.nixos.org/nixos-26.11 nixos
+    [ $4 != nixos ] && channel=$4 || channel=nixos-26.11
+    nix-channel --add https://channels.nixos.org/$channel nixos
 else
     export PATH=$p/system/sw/bin NIX_SSL_CERT_FILE=$p/system/etc/ssl/certs/ca-bundle.crt NIX_CONFIG="sandbox = false"
 fi
