@@ -349,9 +349,16 @@ fn bring(directory: &Path, old: Shared, new: Shared) -> Result<()> {
     run(podman(["unshare", "rm", "-rf"]).arg(part))
 }
 
+/// The start of a command that runs as root of the user's system. The home around it is closed to that one, hence the capability.
+pub fn owner() -> Command {
+    let mut owner = podman(["unshare", "setpriv", "--reuid=1", "--regid=1", "--clear-groups"]);
+    owner.args(["--inh-caps=+dac_override", "--ambient-caps=+dac_override"]);
+    owner
+}
+
 /// Copies into a directory as root of the user's system.
 pub fn copy(to: &Path) -> Command {
-    let mut copy = podman(["unshare", "setpriv", "--reuid=1", "--regid=1", "--clear-groups"]);
+    let mut copy = owner();
     copy.args(["cp", "-R", "--preserve=mode,timestamps,links", "-t"]).arg(to);
     copy
 }

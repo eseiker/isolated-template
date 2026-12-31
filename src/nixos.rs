@@ -29,8 +29,7 @@ pub fn install() -> Result<()> {
         share::install(shared, &new)?;
         let from = shared.mine();
         run(share::copy(&root).args(["bin", "etc", "root", "tmp"].map(|d| from.join(d))))?;
-        run(podman(["unshare", "setpriv", "--reuid=1", "--regid=1", "--clear-groups", "mkdir", "-p"])
-            .arg(root.join("nix/store")))?;
+        run(share::owner().args(["mkdir", "-p"]).arg(root.join("nix/store")))?;
         run(share::copy(&root.join("nix")).arg(from.join("nix/var")))?;
         run(inside(&new, Some(shared)).args(["/bin/sh", "/b/build", &user, &uid, "copy"]))?;
     } else {
