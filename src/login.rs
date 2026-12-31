@@ -123,8 +123,9 @@ fn answer(dialog: &mut Command) -> Result<Option<String>> {
 /// Shows the last line of what the installation says while it runs.
 fn install(image: &str) -> Result<()> {
     let (output, input) = io::pipe()?;
-    let mut installation = host(&["install", image]);
-    let mut installation = installation.stdin(Stdio::null()).stdout(input.try_clone()?).stderr(input).spawn()?;
+    // The command keeps its ends of the pipe until it is dropped, here at the end of the statement
+    let mut installation =
+        host(&["install", image]).stdin(Stdio::null()).stdout(input.try_clone()?).stderr(input).spawn()?;
     let mut progress =
         zenity(&["--progress", "--pulsate", "--auto-close", "--no-cancel", "--title=Your system", "--width=800"]);
     let mut progress = progress.arg("--text=It is downloaded, which takes minutes.").stdin(Stdio::piped()).spawn()?;
