@@ -1,4 +1,5 @@
 //! One program for all that is not a container or a unit: on the host, on the login screen and in a user's system.
+mod home;
 mod host;
 mod init;
 mod install;
@@ -25,9 +26,13 @@ As root:
   desktop share nixos|namios force    an update that no longer waits for who has not logged in since a prune";
 
 fn main() -> Result<()> {
-    let args: Vec<String> = env::args().skip(1).collect();
+    let mut args = env::args();
+    // systemd-homed starts it under this name
+    let homework = args.next().is_some_and(|name| name.ends_with("/systemd-homework"));
+    let args: Vec<String> = args.collect();
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     match args[..] {
+        [verb] if homework => home::work(verb),
         ["setup"] => host::setup(),
         ["user", name, ref options @ ..] => host::user(name, options),
         ["update", ref names @ ..] => host::update(names),
