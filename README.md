@@ -115,3 +115,7 @@ Flatpak works as usual: `flatpak install --user ...`.
 Only for members of `wheel`. How it works, and what programs in your desktop can reach: [docs/host-root.md](docs/host-root.md).
 
 What was tested, and what not: [docs/tested.md](docs/tested.md).
+
+## License
+
+[0BSD](LICENSE): do what you like with it, without naming anybody.
