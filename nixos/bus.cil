@@ -1,0 +1,3 @@
+; The login screen is no container here, and so the filter of the system bus that it starts is no spc_t
+(allow desktop_t unconfined_t (unix_stream_socket (connectto)))
+(allow desktop_sound_t unconfined_t (unix_stream_socket (connectto)))

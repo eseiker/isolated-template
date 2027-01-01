@@ -112,6 +112,9 @@ fn files() -> Result<()> {
         // Without the rule in there homed could not start this program, and so not open any home
         let _ = fs::remove_file("/etc/systemd/system/systemd-homed.service.d/desktop.conf");
     })?;
+    if Path::new("/sys/fs/selinux/context").exists() {
+        run(command("semodule", ["-i", "/etc/desktop/desktop-container.cil"]))?;
+    }
     let places = ["containers", "desktop", "polkit-1", "systemd", "tmpfiles.d"].map(|d| format!("/etc/{d}"));
     run(command("restorecon", ["-R"]).args(places))?;
     run(command("systemctl", ["daemon-reload"]))?;

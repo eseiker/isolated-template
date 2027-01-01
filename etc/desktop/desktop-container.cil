@@ -1,0 +1,98 @@
+; The type of a user's system. What any container may, and below what a desktop and a bootc of its own need on top.
+; Not in here, unlike with SecurityLabelDisable: other devices, programs and sockets of the host, its kernel
+(type desktop_t)
+(roletype system_r desktop_t)
+(roletype unconfined_r desktop_t)
+(typeattributeset domain (desktop_t))
+(typeattributeset container_domain (desktop_t))
+(typeattributeset container_net_domain (desktop_t))
+(typeattributeset container_user_domain (desktop_t))
+(typeattributeset container_init_domain (desktop_t))
+
+; The files of its image have all the names that a host has too, and bootc writes them. What is whose, the IDs and mounts of the container say
+(allow desktop_t file_type (dir (create getattr setattr lock relabelfrom relabelto link unlink rename add_name remove_name reparent search rmdir open read write ioctl watch mounton)))
+(allow desktop_t file_type (file (create getattr setattr lock relabelfrom relabelto link unlink rename open read write append ioctl map watch mounton execute execute_no_trans execmod entrypoint)))
+(allow desktop_t file_type (lnk_file (create getattr setattr relabelfrom relabelto link unlink rename read watch)))
+(allow desktop_t file_type (sock_file (create getattr setattr relabelfrom relabelto link unlink rename open read write append mounton)))
+(allow desktop_t file_type (fifo_file (create getattr setattr relabelfrom relabelto link unlink rename open read write append ioctl lock)))
+(allow desktop_t file_type (chr_file (create getattr setattr relabelfrom relabelto link unlink rename)))
+(allow desktop_t self (process (setexec setfscreate)))
+; A file in /etc that you changed keeps its label in the next version, also the part that says who made it
+(typeattributeset can_change_object_identity (desktop_t))
+(allow desktop_t container_file_t (chr_file (open read write append ioctl lock map)))
+
+; Flatpak's sandbox, and podman in there
+(allow desktop_t filesystem_type (filesystem (mount remount unmount getattr)))
+(allow desktop_t file_type (filesystem (mount remount unmount getattr)))
+(allow desktop_t filesystem_type (dir (mounton)))
+(allow desktop_t filesystem_type (file (mounton)))
+(allow desktop_t tun_tap_device_t (chr_file (getattr open read write ioctl)))
+(allow desktop_t sysctl_t (file (getattr open read write)))
+
+; A systemd of its own, as in NixOS and Debian: it hides the kernel's settings from its services, by mounts
+(allow desktop_t proc_type (dir (getattr mounton)))
+(allow desktop_t proc_type (file (getattr mounton)))
+(allow desktop_t sysctl_type (dir (getattr mounton)))
+(allow desktop_t sysctl_type (file (getattr mounton)))
+(allow desktop_t self (netlink_audit_socket (nlmsg_read)))
+(allow desktop_t desktop_sound_t (process (signal signull sigstop sigkill)))
+
+; The keyboard and mouse, which logind opens, and gamepads, which games open themselves. Who may, the owner and ACL of each say
+(allow desktop_t event_device_t (chr_file (getattr open read write ioctl)))
+(allow desktop_t mouse_device_t (chr_file (getattr open read write ioctl)))
+
+; The host behind the sockets that the container has: the journal, its users, homed, and who checks passwords
+(allow desktop_t kernel_t (unix_dgram_socket (sendto)))
+(allow desktop_t kernel_t (unix_stream_socket (connectto)))
+(allow desktop_t init_t (unix_stream_socket (connectto)))
+(allow desktop_t systemd_userdbd_t (unix_stream_socket (connectto)))
+(allow desktop_t systemd_homed_t (unix_stream_socket (connectto)))
+(allow desktop_t policykit_auth_t (unix_stream_socket (connectto)))
+(allow policykit_auth_t desktop_t (dir (getattr search open read)))
+(allow policykit_auth_t desktop_t (file (getattr open read)))
+(allow policykit_auth_t desktop_t (lnk_file (read)))
+
+; The host's systemd-coredump asks if what crashed is still there
+(allow systemd_coredump_t desktop_t (process (signull)))
+
+; A systemd tries these, and does without
+(dontaudit desktop_t proc_security_t (file (open read)))
+(dontaudit desktop_t sysctl_kernel_t (file (write)))
+(dontaudit desktop_t self (bpf (map_create prog_load)))
+
+; How busy the machine is
+(allow desktop_t proc_psi_t (file (getattr open read)))
+
+; sound.container: PipeWire, with the sound cards and cameras, among the processes of the desktop
+(type desktop_sound_t)
+(roletype system_r desktop_sound_t)
+(roletype unconfined_r desktop_sound_t)
+(typeattributeset domain (desktop_sound_t))
+(typeattributeset container_domain (desktop_sound_t))
+(typeattributeset container_user_domain (desktop_sound_t))
+(allow desktop_sound_t sound_device_t (chr_file (getattr open read write ioctl map)))
+(allow desktop_sound_t v4l_device_t (chr_file (getattr open read write ioctl map)))
+(allow desktop_sound_t dma_device_t (chr_file (getattr open read write ioctl map)))
+(allow desktop_sound_t device_t (dir (getattr search open read watch)))
+(allow desktop_sound_t udev_var_run_t (dir (getattr search open read watch)))
+(allow desktop_sound_t udev_var_run_t (file (getattr open read)))
+(allow desktop_sound_t udev_var_run_t (lnk_file (getattr read)))
+(allow desktop_sound_t bluetooth_t (fd (use)))
+(allow desktop_sound_t bluetooth_t (bluetooth_socket (getattr read write getopt setopt ioctl shutdown)))
+(allow desktop_sound_t proc_t (file (getattr open read)))
+(typeattribute desktop_sound_files)
+(typeattributeset desktop_sound_files (container_file_t user_home_t user_tmp_t tmpfs_t))
+(allow desktop_sound_t desktop_sound_files (dir (create getattr setattr rename reparent rmdir add_name remove_name search open read write watch lock ioctl)))
+(allow desktop_sound_t desktop_sound_files (file (create getattr setattr rename link unlink open read write append map lock ioctl watch execute execute_no_trans)))
+(allow desktop_sound_t desktop_sound_files (lnk_file (create getattr setattr rename unlink read)))
+(allow desktop_sound_t desktop_sound_files (sock_file (create getattr setattr rename unlink open read write append)))
+(allow desktop_t desktop_sound_t (dir (getattr open read search)))
+(allow desktop_t desktop_sound_t (file (getattr open read ioctl)))
+(allow desktop_t desktop_sound_t (lnk_file (read)))
+(allow desktop_t desktop_sound_t (unix_stream_socket (connectto)))
+(allow desktop_t desktop_sound_t (fd (use)))
+(allow desktop_sound_t desktop_t (dir (getattr open read search)))
+(allow desktop_sound_t desktop_t (file (getattr open read ioctl)))
+(allow desktop_sound_t desktop_t (lnk_file (read)))
+(allow desktop_sound_t desktop_t (unix_stream_socket (connectto)))
+(allow desktop_sound_t desktop_t (fd (use)))
