@@ -1,7 +1,7 @@
 //! In the container of a bootc system: what the initramfs, the first units and the shutdown of a boot do.
 use crate::start::Entry;
 use crate::util::{command, output, read, run, runtime, write};
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, bail};
 use rustix::mount::{MountFlags, MountPropagationFlags, UnmountFlags};
 use rustix::mount::{mount, mount_bind, mount_change, unmount};
 use rustix::process::{Pid, Signal, kill_process};
@@ -15,6 +15,7 @@ use std::time::Duration;
 use std::{env, fs, process, thread};
 
 const PROGRAM: &str = "/run/desktop-program";
+const MESA: &str = "/run/mesa";
 /// Units of an ordinary distribution for what the host does.
 const HOSTS: [&str; 25] = [
     "systemd-homed.service",
@@ -123,7 +124,8 @@ pub fn plain(user: &str, uid: u32, gid: u32) -> Result<()> {
     let bus = "/run/dbus/system_bus_socket";
     fs::OpenOptions::new().create(true).append(true).open(bus).ok();
     mount_bind("/run/outside/bus", bus)?;
-    let login = read("/run/outside/login/env")?;
+    let login =
+        read("/run/outside/login/env")? + &fs::read_to_string("/run/environment.d/mesa.conf").unwrap_or_default();
     let mut session = command("dbus-run-session", ["--", PROGRAM, "session"]);
     session.envs(login.lines().filter_map(|line| line.split_once('=')));
     session
@@ -182,6 +184,7 @@ fn like_a_boot(entry: &Entry) -> Result<()> {
 }
 
 fn root_of_the_system(user: &str, uid: u32, gid: u32) -> Result<()> {
+    mesa().unwrap_or_else(|e| eprintln!("The Mesa of the host is not used: {e}"));
     // sudo without a password, as the user's is not in here. bootc starts a unit for what init does at the end, so its systemctl must do nothing
     write("/run/bootc.env", "SYSTEMD_OFFLINE=1\n")?;
     if Path::new("/etc/sudoers.d").is_dir() {
@@ -210,6 +213,26 @@ fn root_of_the_system(user: &str, uid: u32, gid: u32) -> Result<()> {
         }
     }
     Ok(())
+}
+
+/// The Mesa of the host, if there is one, for the user's programs: by variables, so nothing of the system changes.
+fn mesa() -> Result<()> {
+    // Flatpaks have a place for it, by the version of their runtime. Without one they must not find the place either
+    let extensions = Path::new("/var/lib/flatpak/extension/org.freedesktop.Platform.GL.host").join(env::consts::ARCH);
+    let _ = fs::remove_dir_all(&extensions);
+    let Ok(variables) = fs::read_to_string(format!("{MESA}/env")) else { return Ok(()) };
+    let files = fs::read_dir(format!("{MESA}/lib"))?.filter_map(|file| Some(file.ok()?.path()));
+    // "not found": a library, or a version of glibc. "undefined symbol": an older library. musl has an ldd too, which fails
+    let found = output(command("ldd", ["-r"]).args(files.filter(|file| file.is_file())))?;
+    if let Some(line) = found.lines().find(|line| line.contains("not found") || line.contains("undefined symbol")) {
+        bail!("{}", line.trim());
+    }
+    fs::create_dir_all(&extensions)?;
+    for version in ["24.08", "25.08", "26.08"] {
+        symlink(MESA, extensions.join(version))?;
+    }
+    fs::create_dir_all("/run/environment.d")?;
+    write("/run/environment.d/mesa.conf", variables)
 }
 
 /// The sound comes from sound.container.

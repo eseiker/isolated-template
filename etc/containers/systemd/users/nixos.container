@@ -31,6 +31,8 @@ SecurityLabelDisable=true
 Unmask=/proc/*
 Network=host
 AddDevice=/dev/dri
+# One Mesa for all systems, where the machine needs it
+Volume=/var/lib/desktop/mesa:/run/mesa:ro
 AddDevice=-/dev/fuse
 AddDevice=-/dev/net/tun
 Volume=/dev/input:/dev/input

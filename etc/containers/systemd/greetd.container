@@ -22,6 +22,8 @@ Network=host
 Volume=/dev:/dev:rslave
 Volume=/run/user:/run/user:rslave
 Volume=/run/udev:/run/udev:ro
+# One Mesa for all systems, where the machine needs it
+Volume=/var/lib/desktop/mesa:/run/mesa:ro
 # The host's logind, homed and journal
 Volume=/run/systemd:/run/systemd:ro
 Volume=/run/dbus/system_bus_socket:/run/dbus/system_bus_socket

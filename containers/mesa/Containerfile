@@ -1,0 +1,12 @@
+# One Mesa for the desktops of everybody, whatever their systems bring: Aurora's, which knows the GPU of Macs on Aurora's kernel.
+# Built for EL 10, whose glibc is older than that of most. (For x86_64, EL's own: to test all this)
+FROM docker.io/library/almalinux:10 AS build
+RUN if [ "$(uname -m)" = aarch64 ]; then \
+        curl -sSfL --retry 5 -o /etc/yum.repos.d/aurora.repo https://download.opensuse.org/repositories/home:/psboot:/aurora/EL_10/home:psboot:aurora.repo && \
+        packages="mesa-aurora-dri-drivers mesa-aurora-vulkan-drivers"; \
+    else packages="mesa-dri-drivers mesa-libEGL mesa-libGL mesa-vulkan-drivers"; fi && \
+    dnf -y install epel-release && dnf -y install patchelf gcc wayland-devel $packages
+COPY collect newer.c /
+RUN bash /collect
+FROM scratch
+COPY --from=build /mesa /

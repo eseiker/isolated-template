@@ -8,6 +8,8 @@ use std::path::Path;
 /// Where the containers come from, a repository of images. The build of the host's image writes it.
 const FROM: &str = "/etc/desktop/from";
 const STATE: &str = "/var/lib/desktop";
+/// Images that the desktops use as a directory of STATE.
+const DIRECTORIES: [&str; 2] = ["sound", "mesa"];
 /// Names for the SELinux policy, and what tells it that this program is one.
 const POLICY: &str = "/etc/desktop/desktop.cil";
 const PROGRAM_LABEL: &str = "(filecon \"/etc/desktop/desktop\" file (system_u object_r bin_t ((s0) (s0))))\n";
@@ -51,7 +53,7 @@ pub fn update(names: &[&str]) -> Result<()> {
         let new = pull(name)?;
         match name {
             "host" if new => files()?,
-            "sound" if new || !Path::new(STATE).join("sound").exists() => sound()?,
+            "sound" | "mesa" if new || is_empty(name) => unpack(name)?,
             _ => {}
         }
     }
@@ -62,6 +64,10 @@ fn everything() -> Result<Vec<&'static str>> {
     let mut names = vec!["host", "greetd", "sound", "cockpit"];
     if exists("gdm")? {
         names.push("gdm");
+    }
+    // Only Aurora's Mesa knows the GPU driver of Aurora's kernel. Before that runs, and for others: `update mesa`
+    if exists("mesa")? || read("/proc/sys/kernel/osrelease")?.contains("aurora") {
+        names.push("mesa");
     }
     // Only a Mac with psboot's device trees has a port for it
     let unit = read("/etc/containers/systemd/fairydust.container")?;
@@ -130,32 +136,39 @@ pub fn copy(from: &Path, to: &Path) -> Result<()> {
     Ok(())
 }
 
-/// The image as a directory that all users can read. `switch` puts it in place.
-fn sound() -> Result<()> {
-    let part = format!("{STATE}/sound.part");
-    let archive = format!("{STATE}/sound.tar");
+fn is_empty(name: &str) -> bool {
+    fs::read_dir(Path::new(STATE).join(name)).map_or(true, |mut files| files.next().is_none())
+}
+
+/// An image as a directory that all users can read. `switch` puts it in place.
+fn unpack(name: &str) -> Result<()> {
+    let part = format!("{STATE}/{name}.part");
+    let archive = format!("{STATE}/{name}.tar");
     let _ = fs::remove_dir_all(&part);
     fs::create_dir(&part)?;
-    let container = output(podman(["create", "localhost/sound"]))?;
+    // An image of files only has no command, and podman asks for one
+    let container = output(podman(["create", &format!("localhost/{name}"), "none"]))?;
     let exported = run(podman(["export", "--output", &archive, &container]));
     run(podman(["rm", &container]))?;
     exported?;
     run(command("tar", ["-xf", &archive, "-C", &part]))?;
     fs::remove_file(archive)?;
     fs::set_permissions(&part, fs::Permissions::from_mode(0o755))?;
-    let next = if Path::new(STATE).join("sound").exists() { "sound.new" } else { "sound" };
+    let next = if Path::new(STATE).join(name).exists() { format!("{name}.new") } else { name.to_owned() };
     let next = Path::new(STATE).join(next);
     let _ = fs::remove_dir_all(&next);
     Ok(fs::rename(part, next)?)
 }
 
-/// Before the login screen starts: no desktop runs then that has the old sound.
+/// Before the login screen starts: no desktop runs then that has the old ones.
 pub fn switch() -> Result<()> {
-    let [now, new, old] = ["sound", "sound.new", "sound.old"].map(|d| Path::new(STATE).join(d));
-    if new.exists() {
-        let _ = fs::remove_dir_all(&old);
-        fs::rename(&now, &old)?;
-        fs::rename(&new, &now)?;
+    for name in DIRECTORIES {
+        let [now, new, old] = ["", ".new", ".old"].map(|end| format!("{STATE}/{name}{end}"));
+        if Path::new(&new).exists() {
+            let _ = fs::remove_dir_all(&old);
+            fs::rename(&now, &old)?;
+            fs::rename(&new, &now)?;
+        }
     }
     Ok(())
 }
@@ -170,10 +183,12 @@ pub fn back() -> Result<()> {
             }
         }
     }
-    let [new, old] = ["sound.new", "sound.old"].map(|d| Path::new(STATE).join(d));
-    let _ = fs::remove_dir_all(&new);
-    if old.exists() {
-        fs::rename(old, new)?;
+    for name in DIRECTORIES {
+        let [new, old] = [".new", ".old"].map(|end| format!("{STATE}/{name}{end}"));
+        let _ = fs::remove_dir_all(&new);
+        if Path::new(&old).exists() {
+            fs::rename(old, new)?;
+        }
     }
     println!("Now restart");
     Ok(())

@@ -3,6 +3,12 @@
 let
   host = "/run/outside"; # what the host gives: its system bus behind a filter, its logins, what checks passwords
   mask = names: lib.genAttrs names (_: { enable = lib.mkForce false; });
+  # What the Mesa of the host needs, where it looks for it. For a machine that has one: docs/mesa.md
+  needs = pkgs.buildEnv {
+    name = "mesa-needs";
+    pathsToLink = [ "/lib" ];
+    paths = map lib.getLib (with pkgs; [ stdenv.cc.cc elfutils expat libdrm libffi libgbm ncurses udev wayland xz zlib zstd xorg.libX11 xorg.libXext xorg.libxcb ]);
+  };
   off = { unitConfig.ConditionVirtualization = "!container"; };
 in
 {
@@ -56,6 +62,11 @@ in
     "L+ %t/pipewire-0 - - - - ${host}/sound/pipewire-0"
     "d %t/pulse 0700"
     "L+ %t/pulse/native - - - - ${host}/sound/pulse/native"
+  ];
+
+  systemd.tmpfiles.rules = [
+    "L+ /run/mesa-needs - - - - ${needs}/lib"
+    "L+ /run/environment.d/mesa.conf - - - - /run/mesa/env"
   ];
 
   # The lock screen asks the homed of the host: only its PAM module is used in here
