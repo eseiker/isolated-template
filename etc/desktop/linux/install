@@ -16,7 +16,9 @@ elif command -v pacman > /dev/null; then
 elif command -v dnf > /dev/null; then
     sed -i '/^tsflags=nodocs/d' /etc/dnf/dnf.conf
     dnf -y install systemd-pam authselect polkit sudo "$@"
+elif command -v apk > /dev/null; then
+    apk add bash dbus openrc sudo "$@"
 else
-    echo "No apt-get, pacman or dnf in this image" >&2
+    echo "No apt-get, pacman, dnf or apk in this image" >&2
     exit 1
 fi

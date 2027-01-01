@@ -63,6 +63,8 @@ fn main() -> Result<()> {
         // In the user's system
         ["init", user, uid, gid] => init::init(user, uid.parse()?, gid.parse()?),
         ["adopt", user, uid, gid] => init::adopt(user, uid.parse()?, gid.parse()?),
+        ["boot", user, uid, gid] => init::boot(user, uid.parse()?, gid.parse()?),
+        ["plain", user, uid, gid] => init::plain(user, uid.parse()?, gid.parse()?),
         ["join", uid] => init::join(uid),
         ["manager"] => init::manager(),
         ["session"] => init::session(),

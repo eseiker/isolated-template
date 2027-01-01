@@ -8,10 +8,12 @@ DefaultDependencies=false
 Rootfs=%h/linux/root
 Volume=%h/linux/empty:/usr:O,upperdir=%h/linux/usr,workdir=%h/linux/work
 ContainerName=desktop
-# Its own systemd as PID 1, with no login screen, and without the services for what is the host's
-Exec=/sbin/init systemd.unit=multi-user.target systemd.mask=systemd-homed.service systemd.mask=systemd-homed-activate.service systemd.mask=systemd-homed-firstboot.service systemd.mask=systemd-networkd.service systemd.mask=systemd-networkd-wait-online.service systemd.mask=systemd-resolved.service systemd.mask=systemd-resolved-monitor.socket systemd.mask=systemd-resolved-varlink.socket systemd.mask=systemd-timesyncd.service systemd.mask=NetworkManager.service systemd.mask=NetworkManager-wait-online.service systemd.mask=wpa_supplicant.service systemd.mask=networking.service systemd.mask=firewalld.service systemd.mask=ufw.service systemd.mask=ModemManager.service systemd.mask=bluetooth.service systemd.mask=udisks2.service systemd.mask=upower.service systemd.mask=power-profiles-daemon.service systemd.mask=avahi-daemon.service systemd.mask=console-getty.service systemd.mask=systemd-machine-id-commit.service
-# It starts your systemd --user, which these connect to the host
+# It becomes the systemd of your system, or does without, if that has none
+Exec=/run/desktop-program boot %u %U %G
 Volume=/etc/desktop/desktop:/run/desktop-program:ro
+# For a system without systemd: podman's small init
+Volume=/usr/libexec/podman/catatonit:/run/init:ro
+# For one with it: your systemd --user, connected to the host
 Volume=/etc/desktop/linux/user.conf:/run/systemd/system/user@%U.service.d/desktop.conf:ro
 Volume=/etc/desktop/linux/session.service:/run/systemd/user/session.service:ro
 # Only over this container

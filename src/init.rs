@@ -2,8 +2,10 @@
 use crate::start::Entry;
 use crate::util::{command, output, read, run, runtime, write};
 use anyhow::{Context, Result};
-use rustix::mount::{MountFlags, UnmountFlags, mount, mount_bind, unmount};
+use rustix::mount::{MountFlags, MountPropagationFlags, UnmountFlags};
+use rustix::mount::{mount, mount_bind, mount_change, unmount};
 use rustix::process::{Pid, Signal, kill_process};
+use rustix::thread::{UnshareFlags, unshare_unsafe};
 use signal_hook::{consts::SIGTERM, iterator::Signals};
 use std::io::Write;
 use std::os::unix::fs::{MetadataExt, PermissionsExt, chown, symlink};
@@ -13,6 +15,34 @@ use std::time::Duration;
 use std::{env, fs, process, thread};
 
 const PROGRAM: &str = "/run/desktop-program";
+/// Units of an ordinary distribution for what the host does.
+const HOSTS: [&str; 25] = [
+    "systemd-homed.service",
+    "systemd-homed-activate.service",
+    "systemd-homed-firstboot.service",
+    "systemd-networkd.service",
+    "systemd-networkd-wait-online.service",
+    "systemd-resolved.service",
+    "systemd-resolved-monitor.socket",
+    "systemd-resolved-varlink.socket",
+    "systemd-timesyncd.service",
+    "NetworkManager.service",
+    "NetworkManager-wait-online.service",
+    "wpa_supplicant.service",
+    "networking.service",
+    "netplan-configure.service",
+    "firewalld.service",
+    "ufw.service",
+    "ModemManager.service",
+    "bluetooth.service",
+    "udisks2.service",
+    "upower.service",
+    "low-memory-monitor.service",
+    "power-profiles-daemon.service",
+    "avahi-daemon.service",
+    "console-getty.service",
+    "systemd-machine-id-commit.service",
+];
 
 /// As root of the container, with the name and the IDs of the user.
 pub fn init(user: &str, uid: u32, gid: u32) -> Result<()> {
@@ -52,6 +82,58 @@ pub fn adopt(user: &str, uid: u32, gid: u32) -> Result<()> {
     Ok(symlink("/run/outside/systemd/resolve/stub-resolv.conf", "/etc/resolv.conf")?)
 }
 
+/// PID 1 of such a system becomes its systemd, with no login screen. What a distribution without it has instead is not for containers.
+pub fn boot(user: &str, uid: u32, gid: u32) -> Result<()> {
+    if Path::new("/usr/lib/systemd/systemd").exists() {
+        let off = HOSTS.iter().map(|unit| format!("systemd.mask={unit}"));
+        return Err(command("/sbin/init", ["systemd.unit=multi-user.target".into()].into_iter().chain(off))
+            .exec()
+            .into());
+    }
+    let ids = [uid, gid].map(|id| id.to_string());
+    Err(command("/run/init", ["--", PROGRAM, "plain", user, &ids[0], &ids[1]]).exec().into())
+}
+
+/// A system without systemd: its services by OpenRC, if it has that, and the desktop.
+pub fn plain(user: &str, uid: u32, gid: u32) -> Result<()> {
+    let runtime = Path::new("/run/user").join(uid.to_string());
+    fs::create_dir_all(&runtime)?;
+    fs::set_permissions(&runtime, fs::Permissions::from_mode(0o700))?;
+    chown(&runtime, Some(uid), Some(gid))?;
+    root_of_the_system(user, uid, gid)?;
+    sound(uid, gid)?;
+    for directory in ["systemd/seats", "systemd/sessions", "systemd/users", "udev"] {
+        let here = Path::new("/run").join(directory);
+        fs::create_dir_all(&here)?;
+        mount_bind(Path::new("/run/outside").join(directory), &here)?;
+    }
+    if Path::new("/sbin/openrc").exists()
+        && let Err(e) = run(command("/sbin/openrc", ["default"]))
+    {
+        eprintln!("The services: {e}");
+    }
+    // As in user.conf
+    own_bus()?;
+    fs::create_dir_all("/run/own-dbus")?;
+    fs::create_dir_all("/run/dbus")?;
+    mount_bind("/run/dbus", "/run/own-dbus")?;
+    // SAFETY: there is one thread
+    unsafe { unshare_unsafe(UnshareFlags::NEWNS)? };
+    mount_change("/", MountPropagationFlags::PRIVATE | MountPropagationFlags::REC)?;
+    let bus = "/run/dbus/system_bus_socket";
+    fs::OpenOptions::new().create(true).append(true).open(bus).ok();
+    mount_bind("/run/outside/bus", bus)?;
+    let login = read("/run/outside/login/env")?;
+    let mut session = command("dbus-run-session", ["--", PROGRAM, "session"]);
+    session.envs(login.lines().filter_map(|line| line.split_once('=')));
+    session
+        .env("LIBSEAT_BACKEND", "logind")
+        .env("XDG_RUNTIME_DIR", runtime)
+        .env("HOME", format!("/home/{user}"))
+        .env("USER", user);
+    run(session.env("SHELL", "/bin/bash").current_dir(format!("/home/{user}")).uid(uid).gid(gid))
+}
+
 /// At each start of such a system, as its root, before the user's systemd.
 pub fn join(uid: &str) -> Result<()> {
     let users = read("/etc/passwd")?;
@@ -59,7 +141,13 @@ pub fn join(uid: &str) -> Result<()> {
     let user = user.context("you are not in /etc/passwd")?;
     let (uid, gid) = (uid.parse()?, user.get(3).context("no group")?.parse()?);
     root_of_the_system(user[0], uid, gid)?;
+    own_bus()?;
     sound(uid, gid)
+}
+
+/// The desktop finds the host's system bus in the usual place, and sudo that of this system here.
+fn own_bus() -> Result<()> {
+    write("/run/own-dbus.env", "DBUS_SYSTEM_BUS_ADDRESS=unix:path=/run/own-dbus/system_bus_socket\n")
 }
 
 fn append(file: &str, line: &str) -> Result<()> {
@@ -97,8 +185,14 @@ fn root_of_the_system(user: &str, uid: u32, gid: u32) -> Result<()> {
     // sudo without a password, as the user's is not in here. bootc starts a unit for what init does at the end, so its systemctl must do nothing
     write("/run/bootc.env", "SYSTEMD_OFFLINE=1\n")?;
     if Path::new("/etc/sudoers.d").is_dir() {
-        let rules = "ALL=(ALL:ALL) NOPASSWD: ALL\nDefaults!/usr/bin/bootc,/usr/sbin/bootc env_file=/run/bootc.env";
-        write("/etc/sudoers.d/desktop", format!("{user} {rules}\n"))?;
+        // Ubuntu's sudo-rs does not know env_file: with it, sudo has the bus of the host too
+        let rs = output(command("sudo", ["--version"])).is_ok_and(|version| version.contains("sudo-rs"));
+        let files =
+            "Defaults env_file=/run/own-dbus.env\nDefaults!/usr/bin/bootc,/usr/sbin/bootc env_file=/run/bootc.env\n";
+        write(
+            "/etc/sudoers.d/desktop",
+            format!("{user} ALL=(ALL:ALL) NOPASSWD: ALL\n{}", if rs { "" } else { files }),
+        )?;
         fs::set_permissions("/etc/sudoers.d/desktop", fs::Permissions::from_mode(0o440))?;
     }
     // The lock screen asks the homed of the host
