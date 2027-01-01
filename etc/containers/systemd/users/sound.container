@@ -19,7 +19,8 @@ UserNS=container:desktop
 PodmanArgs=--pid=container:desktop --passwd=false --no-hosts --no-hostname
 User=%U:%G
 DNS=none
-SecurityLabelDisable=true
+SecurityLabelType=desktop_sound_t
+SecurityLabelLevel=s0
 # The cards, also when plugged in later
 Volume=/dev:/dev
 Volume=/run/udev:/run/udev:ro

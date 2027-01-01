@@ -35,7 +35,8 @@ Environment=HOME=/home/%u
 PodmanArgs=--passwd-entry=%u:*:%U:%G:%u:/home/%u:/bin/bash
 
 # The screen, input and network
-SecurityLabelDisable=true
+SecurityLabelType=desktop_t
+SecurityLabelLevel=s0
 Unmask=/proc/*
 Network=host
 AddDevice=/dev/dri

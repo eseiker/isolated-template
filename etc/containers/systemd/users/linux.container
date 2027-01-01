@@ -31,7 +31,8 @@ Volume=/etc/machine-id:/etc/machine-id:ro
 Volume=%h/linux/journal:/var/log/journal
 
 # The screen, input and network
-SecurityLabelDisable=true
+SecurityLabelType=desktop_t
+SecurityLabelLevel=s0
 Unmask=/proc/*
 Network=host
 AddDevice=/dev/dri

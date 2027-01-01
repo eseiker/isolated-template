@@ -30,7 +30,8 @@ Volume=%h/namios/os:/nami/os
 Volume=/etc/desktop/namios/cmdline:/proc/cmdline:ro
 
 # The screen, input and network
-SecurityLabelDisable=true
+SecurityLabelType=desktop_t
+SecurityLabelLevel=s0
 Unmask=/proc/*
 Network=host
 AddDevice=/dev/dri

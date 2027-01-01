@@ -11,7 +11,7 @@ in
     polkit.enable = true;
     polkit.extraConfig = builtins.readFile ../etc/polkit-1/rules.d/zz-ask-each-time.rules;
   } // lib.optionalAttrs (options.security ? selinux) {
-    selinux.policy.extraModules = [ ./labels.cil ];
+    selinux.policy.extraModules = [ ./labels.cil ../etc/desktop/desktop-container.cil ./bus.cil ];
   };
 
   # The homes
