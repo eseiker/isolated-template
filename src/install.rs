@@ -8,7 +8,7 @@ use std::path::Path;
 use std::process::Command;
 use std::{env, fs};
 
-/// `image`: a bootc image, `nixos`, a channel of it as `nixos-unstable`, or `namios`
+/// `image`: a bootc image, an image of an ordinary distribution and its packages, `nixos`, a channel of it as `nixos-unstable`, or `namios`
 pub fn install(image: &str) -> Result<()> {
     let desktop_home = home()?.join("home");
     if !desktop_home.exists() {
@@ -22,6 +22,7 @@ pub fn install(image: &str) -> Result<()> {
     match system {
         System::Nixos => crate::nixos::install(image)?,
         System::Namios => crate::namios::install()?,
+        System::Linux => crate::linux::install(image)?,
         System::Bootc => bootc(image)?,
     }
     system.choose()

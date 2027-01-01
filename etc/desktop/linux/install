@@ -1,0 +1,22 @@
+#!/bin/sh
+# In a distribution that was made for containers, as its root, once: the packages that a desktop of this machine needs, and those
+# that /etc/desktop/systems names
+set -eu
+if command -v apt-get > /dev/null; then
+    export DEBIAN_FRONTEND=noninteractive
+    apt-get update
+    apt-get -y install systemd-sysv dbus-user-session libpam-systemd systemd-homed polkitd sudo "$@"
+    # Without what makes images small
+    rm -f /usr/sbin/policy-rc.d /etc/apt/apt.conf.d/docker-* /etc/dpkg/dpkg.cfg.d/docker-* /etc/dpkg/dpkg.cfg.d/excludes
+elif command -v pacman > /dev/null; then
+    sed -i '/^NoExtract/d' /etc/pacman.conf
+    pacman-key --init
+    pacman-key --populate
+    pacman -Syu --noconfirm --needed polkit sudo "$@"
+elif command -v dnf > /dev/null; then
+    sed -i '/^tsflags=nodocs/d' /etc/dnf/dnf.conf
+    dnf -y install systemd-pam authselect polkit sudo "$@"
+else
+    echo "No apt-get, pacman or dnf in this image" >&2
+    exit 1
+fi

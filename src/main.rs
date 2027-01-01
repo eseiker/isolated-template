@@ -3,6 +3,7 @@ mod home;
 mod host;
 mod init;
 mod install;
+mod linux;
 mod login;
 mod namios;
 mod nixos;
@@ -61,6 +62,8 @@ fn main() -> Result<()> {
         ["start", system] => start::start(system.parse()?),
         // In the user's system
         ["init", user, uid, gid] => init::init(user, uid.parse()?, gid.parse()?),
+        ["adopt", user, uid, gid] => init::adopt(user, uid.parse()?, gid.parse()?),
+        ["join", uid] => init::join(uid),
         ["manager"] => init::manager(),
         ["session"] => init::session(),
         _ => {

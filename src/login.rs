@@ -85,14 +85,14 @@ pub fn first() -> Result<()> {
     loop {
         let installed = installed()?;
         let Some(answer) = ask(&installed)? else { break };
-        let (what, system) = answer.split_once(' ').unwrap_or(("install", &answer));
+        let (what, system) = answer.split_once(' ').unwrap_or_default();
         let done = match what {
             "use" => run(host(&["use", system]).stdin(Stdio::null())),
             "delete" => {
                 let image = installed.iter().find(|(name, _)| name == system).map_or("", |(_, image)| image);
                 delete(system, &title(system, image)?)
             }
-            _ => install(system),
+            _ => install(&answer),
         };
         match done {
             Ok(()) if what == "delete" => {}
@@ -127,8 +127,8 @@ fn ask(installed: &[(String, String)]) -> Result<Option<String>> {
     for (name, image) in systems.iter().filter(|(_, image)| !has(image)) {
         list.args([name, image, image]);
     }
-    if !has("") {
-        list.args(["Another bootc image", "", "other"]);
+    if !has("") || !has(" ") {
+        list.args(["Another image", "", "other"]);
     }
     for (system, image) in installed {
         list.args([&format!("Delete {}", title(system, image)?), image, &format!("delete {system}")]);
@@ -137,7 +137,7 @@ fn ask(installed: &[(String, String)]) -> Result<Option<String>> {
         Some(image) if image == "other" => answer(&mut zenity(&[
             "--entry",
             "--title=Your system",
-            "--text=The bootc image, with a desktop:",
+            "--text=A bootc image with a desktop. Or the image of an ordinary distribution, and the packages of its desktop:",
             "--entry-text=quay.io/",
             "--width=800",
         ])),

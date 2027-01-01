@@ -38,6 +38,35 @@ pub fn init(user: &str, uid: u32, gid: u32) -> Result<()> {
     process::exit(status.code().unwrap_or(1));
 }
 
+/// In a new system of an ordinary distribution, as its root: the user, with the IDs of the host, and what of /etc is the host's.
+pub fn adopt(user: &str, uid: u32, gid: u32) -> Result<()> {
+    append("/etc/passwd", &format!("{user}:x:{uid}:{gid}::/home/{user}:/bin/bash"))?;
+    append("/etc/group", &format!("{user}:x:{gid}:"))?;
+    append("/etc/shadow", &format!("{user}:!*:::::::"))?;
+    // Their systemd --user starts with the system
+    fs::create_dir_all("/var/lib/systemd/linger")?;
+    write(format!("/var/lib/systemd/linger/{user}"), "")?;
+    let _ = fs::remove_file("/etc/hostname");
+    write("/etc/hosts", "127.0.0.1 localhost\n::1 localhost\n")?;
+    let _ = fs::remove_file("/etc/resolv.conf");
+    Ok(symlink("/run/outside/systemd/resolve/stub-resolv.conf", "/etc/resolv.conf")?)
+}
+
+/// At each start of such a system, as its root, before the user's systemd.
+pub fn join(uid: &str) -> Result<()> {
+    let users = read("/etc/passwd")?;
+    let user = users.lines().map(|line| line.split(':').collect::<Vec<_>>()).find(|user| user.get(2) == Some(&uid));
+    let user = user.context("you are not in /etc/passwd")?;
+    let (uid, gid) = (uid.parse()?, user.get(3).context("no group")?.parse()?);
+    root_of_the_system(user[0], uid, gid)?;
+    sound(uid, gid)
+}
+
+fn append(file: &str, line: &str) -> Result<()> {
+    let mut file = fs::OpenOptions::new().append(true).create(true).open(file)?;
+    Ok(writeln!(file, "{line}")?)
+}
+
 fn like_a_boot(entry: &Entry) -> Result<()> {
     // For ostree: that / is this deployment. As a GVariant, {'backing-root-device-inode': <(device, inode)>}
     let deployment = fs::metadata(entry.deployment("/sysroot".as_ref())?)?;
@@ -73,7 +102,8 @@ fn root_of_the_system(user: &str, uid: u32, gid: u32) -> Result<()> {
         fs::set_permissions("/etc/sudoers.d/desktop", fs::Permissions::from_mode(0o440))?;
     }
     // The lock screen asks the homed of the host
-    if !read("/etc/pam.d/system-auth").is_ok_and(|pam| pam.contains("systemd_home")) {
+    let pam = ["/etc/pam.d/system-auth", "/etc/pam.d/common-auth"].map(|file| read(file).unwrap_or_default());
+    if !pam.concat().contains("systemd_home") {
         let feature = "with-systemd-homed";
         run(command("authselect", ["enable-feature", feature]))
             .or_else(|_| run(command("authselect", ["select", "local", feature, "--force"])))
@@ -82,8 +112,7 @@ fn root_of_the_system(user: &str, uid: u32, gid: u32) -> Result<()> {
     // For podman in there: the IDs that this container has, 0 to 65533, without the user's
     for (file, id) in [("/etc/subuid", uid), ("/etc/subgid", gid)] {
         if !read(file).is_ok_and(|text| text.lines().any(|line| line.starts_with(&format!("{user}:")))) {
-            let mut file = fs::OpenOptions::new().append(true).create(true).open(file)?;
-            write!(file, "{user}:1:{}\n{user}:{}:{}\n", id - 1, id + 1, 65533 - id)?;
+            append(file, &format!("{user}:1:{}\n{user}:{}:{}", id - 1, id + 1, 65533 - id))?;
         }
     }
     Ok(())
@@ -98,7 +127,7 @@ fn sound(uid: u32, gid: u32) -> Result<()> {
         }
         thread::sleep(Duration::from_millis(100));
     }
-    let runtime = runtime()?;
+    let runtime = Path::new("/run/user").join(uid.to_string());
     let pulse = runtime.join("pulse");
     fs::create_dir_all(&pulse)?;
     fs::set_permissions(&pulse, fs::Permissions::from_mode(0o700))?;

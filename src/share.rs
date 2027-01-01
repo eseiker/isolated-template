@@ -320,7 +320,7 @@ pub fn install(shared: &Shared, new: &Path) -> Result<()> {
 /// As a user, without the system: the host need not keep anything for it.
 pub fn forget(system: System) -> Result<()> {
     let names = match system {
-        System::Bootc => return Ok(()),
+        System::Bootc | System::Linux => return Ok(()),
         System::Nixos => "nixos*",
         System::Namios => "namios",
     };

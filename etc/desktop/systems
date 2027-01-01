@@ -1,5 +1,8 @@
 Fedora Silverblue (GNOME)	quay.io/fedora-ostree-desktops/silverblue:45
 Fedora Sway Atomic	quay.io/fedora-ostree-desktops/sway-atomic:45
+Debian (GNOME)	docker.io/library/debian:trixie task-gnome-desktop
+Ubuntu (GNOME)	docker.io/library/ubuntu:26.04 ubuntu-desktop-minimal
+Arch Linux (sway)	docker.io/library/archlinux:latest sway foot noto-fonts xdg-desktop-portal-wlr
 NixOS (sway)	nixos
 NixOS unstable (sway)	nixos-unstable
 namiOS (niri)	namios
