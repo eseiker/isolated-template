@@ -30,7 +30,8 @@ All of it is in your home. Users do not share any of it: each would have their o
 - The kernel, firmware, disks, network, firewall, clock, login screen and power management are the host's. The services for them are off in here ([`src/init.rs`](../src/init.rs) has the list).
 - `sudo` is root of your system, without a password.
 - The desktop has the D-Bus of the host, `sudo` that of your system. So use `sudo` with `systemctl` and `loginctl` also to look at your system: without it, they ask the host. Ubuntu's `sudo` cannot be told so and has the host's too; `sudo systemctl` works there all the same.
-- The host's homed checks the password of the lock screen, by `pam_systemd_home`. Without that in the distribution the lock screen does not open again.
+- The host's homed checks the password of the lock screen, by `pam_systemd_home`. Without that in the distribution the lock screen does not open again. KDE's leaves a wrong password in the field: delete it before you type the next.
+- Fedora's notices of crashed programs (ABRT) do not appear: the applet for them fails at each login, because it looks for polkit on the D-Bus of the host.
 
 ## Without systemd
 
@@ -46,9 +47,10 @@ With one user each, in the VM described in [tested.md](tested.md), with a fast n
 |---|---|---|---|
 | Debian 13 | GNOME | 5 minutes | 4.1 GB |
 | Ubuntu 26.04 | GNOME | 4 minutes | 2.9 GB |
+| Fedora 45 | KDE Plasma | 2 to 3 minutes | 4.5 GB |
 | Arch Linux | sway | 21 seconds | 1.2 GB |
 | Alpine, without systemd | sway | 3 seconds | 335 MB |
 
-For each: `sudo`; a program and a service from its package manager, which are there at the next login too; an update of all packages; sound; typing in a terminal; the home closed after logout; deleting it. Root in there found no passwords and no other home of the host. On all but Alpine, its own systemd had no failed unit, and the lock screen took the right password and not a wrong one.
+For each: `sudo`; a program and a service from its package manager, which are there at the next login too; an update of all packages; sound; typing in a terminal; the home closed after logout; deleting it. Root in there found no passwords and no other home of the host. On all but Alpine, its own systemd had no failed unit, except for ABRT's applet on Fedora, and the lock screen took the right password and not a wrong one.
 
-Not tested: Fedora to the end. With `quay.io/fedora/fedora:45 @kde-desktop` it installs and its system starts, in 4.5 GB, but there has been no whole run with KDE Plasma yet, so it is not in the list. Nor aarch64, or a real screen and GPU.
+Not tested: aarch64, or a real screen and GPU.
