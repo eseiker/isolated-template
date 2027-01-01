@@ -9,17 +9,19 @@ use std::{env, fs};
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum System {
     Bootc,
+    Linux,
     Nixos,
     Namios,
 }
 
 impl System {
-    pub const ALL: [System; 3] = [System::Bootc, System::Nixos, System::Namios];
+    pub const ALL: [System; 4] = [System::Bootc, System::Linux, System::Nixos, System::Namios];
 
     /// The name of its unit.
     pub fn name(self) -> &'static str {
         match self {
             System::Bootc => "desktop",
+            System::Linux => "linux",
             System::Nixos => "nixos",
             System::Namios => "namios",
         }
@@ -36,6 +38,7 @@ impl System {
             "namios" => System::Namios,
             "nixos" => System::Nixos,
             _ if image.starts_with("nixos-") && !image.contains(['/', ':']) => System::Nixos,
+            _ if image.contains(' ') => System::Linux,
             _ => System::Bootc,
         }
     }
@@ -76,6 +79,7 @@ pub fn systems() -> Result<()> {
     for system in System::installed()? {
         let what = match system {
             System::Bootc => image().unwrap_or_default(),
+            System::Linux => read(system.directory()?.join("image")).unwrap_or_default(),
             _ => String::new(),
         };
         println!("{}\t{what}", system.name());
@@ -110,6 +114,9 @@ pub fn start(system: System) -> Result<()> {
         .map(|(name, value)| format!("{name}={value}\n"))
         .collect();
     write(runtime.join("env"), login)?;
+    if system == System::Linux {
+        return write(runtime.join("unit"), format!("IDS={}\n", crate::linux::ids().join(" ")));
+    }
     // And for the unit: where the store is, and which version of namiOS
     let shared = crate::share::start(system)?;
     let own = match system {

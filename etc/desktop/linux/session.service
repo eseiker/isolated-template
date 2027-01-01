@@ -1,0 +1,12 @@
+# The desktop: the first session that your system brings for login screens. Yours, if you make one: ~/.config/systemd/user/session.service
+# When it ends, your systemd --user does
+[Unit]
+Wants=default.target
+SuccessAction=exit
+FailureAction=exit
+
+[Service]
+EnvironmentFile=/run/outside/login/env
+# An error of the host's logind would be hidden behind another try, which cannot work in here
+Environment=LIBSEAT_BACKEND=logind SHELL=/bin/bash
+ExecStart=/run/desktop-program session

@@ -2,7 +2,7 @@
 # The SELinux labels of the images that the first login offers: a host has to know them before a user can install one
 set -euo pipefail
 cd "$(dirname "$0")/.."
-cut -f2 etc/desktop/systems | grep / | while read -r image; do
+cut -f2 etc/desktop/systems | grep '^[^ ]*/[^ ]*$' | while read -r image; do
     podman run --rm --pull=always "$image" sh -c 'cat /etc/selinux/*/contexts/files/file_contexts' < /dev/null
     podman rmi "$image" > /dev/null
 done | grep -o 'object_r:[a-zA-Z0-9_]*' | cut -d: -f2 | sort -u
