@@ -8,9 +8,9 @@ DefaultDependencies=false
 Rootfs=%t/desktop-root:O
 ReadOnly=true
 Volume=%t/desktop-root/etc:/etc
-Volume=%h/sysroot/ostree/deploy/default/var:/var
-Volume=%h/sysroot/boot:/boot
-Volume=%h/sysroot:/sysroot
+Volume=%t/desktop-var:/var
+Volume=%t/desktop-sysroot/boot:/boot
+Volume=%t/desktop-sysroot:/sysroot
 ContainerName=desktop
 # The user manager of the image starts your desktop. It refuses to be PID 1, so podman's small init is.
 # Before it, as root of the container and not of the host, "desktop init" does what the first units of a boot do

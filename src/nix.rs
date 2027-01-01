@@ -1,6 +1,7 @@
 //! The strategy for what has a /nix/store: the shared one, and on top of it what only the user has. All have the names of their programs in
 //! it, so what came into one of the two can go from the other.
 use crate::share::{Shared, Strategy};
+use crate::start::System;
 use crate::util::{command, podman, run};
 use anyhow::{Context, Result};
 use std::collections::BTreeSet;
@@ -23,12 +24,16 @@ pub struct Nix {
 }
 
 impl Strategy for Nix {
-    fn programs(&self) -> &'static str {
-        self.store
-    }
-
     fn make(&self, name: &str, new: &Path, old: Option<&Path>, prune: bool) -> Result<bool> {
         (self.make)(name, new, old, prune)
+    }
+
+    /// Files that are also in other stores, or twice in it, become hard links. Only the new one changes: those that came before have the
+    /// priority, and went through this themselves.
+    fn join(&self, new: &Path, others: &[Shared]) -> Result<()> {
+        let others = others.iter().filter_map(|other| Some(other.path().join(stored(other.system())?)));
+        let new = new.join(self.store);
+        run(command("hardlink", ["--quiet", "--ignore-time", "--prioritize-trees"]).args(others).arg(new))
     }
 
     fn volume(&self, shared: &Path, home: &Path) -> String {
@@ -60,6 +65,14 @@ impl Strategy for Nix {
         let both = &names(&own)? & &names(&shared.mine().join(self.store))?;
         each(&own, &both, || podman(["unshare", "rm", "-rf"]))?;
         (self.learn)(home, shared)
+    }
+}
+
+fn stored(system: System) -> Option<&'static str> {
+    match system {
+        System::Nixos => Some(crate::nixos::STORE.store),
+        System::Namios => Some(crate::namios::STORE.store),
+        System::Bootc | System::Linux => None,
     }
 }
 

@@ -1,7 +1,7 @@
 //! What the host keeps once for all users of a kind of system. In their encrypted home each has only what differs, as an overlay on top of it.
-//! What to share, and how, is a Strategy, as in nix.rs. What is the same for all is here: the versions, who still needs them, the mounts.
+//! What to share, and how, is a Strategy, in nix.rs and bootc.rs. What is the same for all is here: the versions, who still needs them, the mounts.
 //!
-//! In /var/lib/NAME, where NAME is "nixos", "nixos-unstable" or another channel, or "namios":
+//! In /var/lib/NAME, where NAME is "nixos", "nixos-unstable" or another channel, "namios", or "bootc-" and an image:
 //!   E.N: a complete one, the N-th since the prune at E. It has all that the earlier ones of that E have
 //!   now: a link to the last
 //!   users/E.*: an empty file for each user who needs one of E
@@ -26,13 +26,16 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 /// Root in the containers that make them is nobody on the host.
 pub const IDS: [&str; 2] = ["--uidmap=0:2000000000:65536", "--gidmap=0:2000000000:65536"];
-const OWNER: u32 = 2000000000;
 
 pub trait Strategy {
-    /// Where the programs are in a shared one. What is also in other shared ones is on the disk once.
-    fn programs(&self) -> &'static str;
+    /// Who owns on the disk what root of a user's system owns.
+    fn owner(&self) -> u32 {
+        2000000000
+    }
     /// As root: fills `new`. `old` is the last one. Whether it has anything that the last one has not
-    fn make(&self, name: &str, new: &Path, old: Option<&Path>, prune: bool) -> Result<bool>;
+    fn make(&self, system: &str, new: &Path, old: Option<&Path>, prune: bool) -> Result<bool>;
+    /// As root: what `new` and the last ones of others have in common is on the disk once.
+    fn join(&self, new: &Path, others: &[Shared]) -> Result<()>;
     /// The option of podman for a system in `home`, on top of `shared`.
     fn volume(&self, shared: &Path, home: &Path) -> String;
     /// As the user, after a prune: `home` gets what it still needs of the old one.
@@ -41,16 +44,24 @@ pub trait Strategy {
     fn renew(&self, home: &Path, shared: &Shared) -> Result<()>;
 }
 
+/// Under which the host shares it.
+pub fn name(system: &str) -> String {
+    match System::of(system) {
+        System::Bootc if !system.starts_with("bootc-") => format!("bootc-{}", system.replace(['/', ':', '@'], "-")),
+        _ => system.to_owned(),
+    }
+}
+
 #[derive(Clone, PartialEq, Debug)]
 pub struct Shared {
-    name: String,
-    epoch: u64,
+    pub name: String,
+    pub epoch: u64,
     number: u32,
 }
 
 impl Shared {
     /// From NAME/E.N at the end of a path.
-    fn parse(path: &Path) -> Option<Shared> {
+    pub fn parse(path: &Path) -> Option<Shared> {
         let (epoch, number) = path.file_name()?.to_str()?.split_once('.')?;
         let name = path.parent()?.file_name()?.to_str()?.to_owned();
         Some(Shared { name, epoch: epoch.parse().ok()?, number: number.parse().ok()? })
@@ -62,8 +73,9 @@ impl Shared {
     }
 
     /// The last ones of all names.
-    fn all() -> Result<Vec<Shared>> {
+    pub fn all() -> Result<Vec<Shared>> {
         let names = glob::glob("/var/lib/nixos*")?.chain(glob::glob("/var/lib/namios")?);
+        let names = names.chain(glob::glob("/var/lib/bootc-*")?);
         Ok(names.flatten().filter_map(|all| Self::now(all.file_name()?.to_str()?)).collect())
     }
 
@@ -73,7 +85,7 @@ impl Shared {
     }
 
     /// The last one of an E.
-    fn newest(name: &str, epoch: u64) -> Result<Option<Shared>> {
+    pub fn newest(name: &str, epoch: u64) -> Result<Option<Shared>> {
         Ok(Self::versions(name)?.into_iter().filter(|v| v.epoch == epoch).max_by_key(|v| v.number))
     }
 
@@ -87,8 +99,16 @@ impl Shared {
     }
 
     /// For a user.
+    pub fn of(&self, uid: u32) -> PathBuf {
+        mount_point(uid, &self.name).join(self.version())
+    }
+
     pub fn mine(&self) -> PathBuf {
-        mount_point(getuid().as_raw(), &self.name).join(self.version())
+        self.of(getuid().as_raw())
+    }
+
+    pub fn system(&self) -> System {
+        System::of(&self.name)
     }
 
     /// Whether somebody is logged in on it.
@@ -116,11 +136,7 @@ impl Shared {
     }
 
     fn strategy(&self) -> Result<&'static dyn Strategy> {
-        System::of(&self.name).strategy().with_context(|| format!("nothing to share: {}", self.name))
-    }
-
-    fn programs(&self) -> Result<PathBuf> {
-        Ok(self.path().join(self.strategy()?.programs()))
+        self.system().strategy().with_context(|| format!("nothing to share: {}", self.name))
     }
 
     /// The option of podman for a system in `home`.
@@ -147,7 +163,7 @@ fn own(file: &Path) -> bool {
 
 /// To root in the containers that make them.
 pub fn chown(paths: &[&Path]) -> Result<()> {
-    run(command("chown", ["-R", &format!("{OWNER}:{OWNER}")]).args(paths))
+    run(command("chown", ["-R", "2000000000:2000000000"]).args(paths))
 }
 
 /// In one step.
@@ -169,8 +185,10 @@ fn remove(directory: &Path) -> Result<()> {
 ///   update    the next has all of the last one
 ///   prune     it has only what it needs itself. Users bring home what they still need at their next login. Until all have, the old one stays
 ///   force     an update that does not wait for them any longer. Who has not moved has to install anew
-pub fn share(name: &str, how: &str) -> Result<()> {
-    let strategy = System::of(name).strategy().with_context(|| format!("nothing to share: {name}"))?;
+pub fn share(system: &str, how: &str) -> Result<()> {
+    let strategy = System::of(system).strategy().with_context(|| format!("nothing to share: {system}"))?;
+    let name = name(system);
+    let name = name.as_str();
     let prune = how == "prune";
     // Homes that share the disk take most of it at a login. It fails if there are none
     let _ = command("homectl", ["rebalance"]).stderr(Stdio::null()).status();
@@ -184,11 +202,13 @@ pub fn share(name: &str, how: &str) -> Result<()> {
     remove(&new)?;
     remove(&dropped)?;
     fs::create_dir(&new)?;
-    chown(&[&new])?;
+    if strategy.owner() != 0 {
+        chown(&[&new])?;
+    }
 
     let last = Shared::now(name);
     let old = last.as_ref().map(Shared::path);
-    let made = strategy.make(name, &new, old.as_deref(), prune);
+    let made = strategy.make(system, &new, old.as_deref(), prune);
     if made.is_err() {
         remove(&new)?; // the disk may be full
     }
@@ -205,7 +225,8 @@ pub fn share(name: &str, how: &str) -> Result<()> {
         println!("Nothing new");
         remove(&new)?;
     } else {
-        if let Err(e) = join(&new.join(strategy.programs()), name) {
+        let others: Vec<_> = Shared::all()?.into_iter().filter(|other| other.name != name).collect();
+        if let Err(e) = strategy.join(&new, &others) {
             println!("It takes more room than it could: {e:#}");
         }
         fs::rename(&new, now.path())?;
@@ -234,14 +255,6 @@ pub fn share(name: &str, how: &str) -> Result<()> {
     Ok(())
 }
 
-/// Files of a new store that are also in the ones of other names, or twice in it, become hard links. Only the new one changes: those that
-/// came before have the priority, and went through this themselves.
-fn join(new: &Path, name: &str) -> Result<()> {
-    let others = Shared::all()?.into_iter().filter(|other| other.name != name);
-    let others = others.map(|other| other.programs()).collect::<Result<Vec<_>>>()?;
-    run(command("hardlink", ["--quiet", "--ignore-time", "--prioritize-trees"]).args(others).arg(new))
-}
-
 impl Shared {
     fn epoch_of(mark: &Path) -> Option<u64> {
         mark.file_name()?.to_str()?.split_once('.')?.0.parse().ok()
@@ -253,17 +266,25 @@ pub fn mount(uid: u32) -> Result<()> {
     let user = output(command("id", ["-un", &uid.to_string()]))?;
     unmount(uid)?;
     for shared in Shared::all()? {
-        let (users, groups) = (first_id("/etc/subuid", &user)?, first_id("/etc/subgid", &user)?);
+        // As podman's "keep-id:size=65534": the user's own ID is the same in there, and the others follow each other
+        let owner = shared.strategy()?.owner();
+        let map = |kind: &str, first: u32, id: u32| {
+            let (own, after) = (owner + id, owner + id + 1);
+            format!("{kind}:{owner}:{first}:{id} {kind}:{own}:{id}:1 {kind}:{after}:{}:{}", first + id, 65533 - id)
+        };
+        let users = map("u", first_id("/etc/subuid", &user)?, uid);
+        let groups = map("g", first_id("/etc/subgid", &user)?, output(command("id", ["-g", &user]))?.parse()?);
         let to = mount_point(uid, &shared.name);
         fs::create_dir_all(&to)?;
-        let options = format!("ro,nosuid,nodev,X-mount.idmap=u:{OWNER}:{users}:1 g:{OWNER}:{groups}:1");
+        let options = format!("ro,nosuid,nodev,X-mount.idmap={users} {groups}");
         run(command("mount", ["--bind", "-o", &options]).arg(all(&shared.name)).arg(to))?;
     }
-    Ok(())
+    crate::bootc::mount_all(uid, &user)
 }
 
 /// After it has ended.
 pub fn unmount(uid: u32) -> Result<()> {
+    crate::bootc::unmount_all(uid)?;
     for mounted in glob::glob(&mount_point(uid, "*").display().to_string())?.flatten() {
         let _ = command("umount", ["--lazy"]).arg(&mounted).stderr(Stdio::null()).status();
         fs::remove_dir(mounted)?;
@@ -282,7 +303,8 @@ pub fn install(shared: &Shared, new: &Path) -> Result<()> {
 /// As a user, without the system: the host need not keep anything for it.
 pub fn forget(system: System) -> Result<()> {
     let names = match system {
-        System::Bootc | System::Linux => return Ok(()),
+        System::Linux => return Ok(()),
+        System::Bootc => "bootc-*",
         System::Nixos => "nixos*",
         System::Namios => "namios",
     };

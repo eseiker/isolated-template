@@ -1,4 +1,5 @@
 //! One program for all that is not a container or a unit: on the host, on the login screen and in a user's system.
+mod bootc;
 mod home;
 mod host;
 mod init;
@@ -59,7 +60,11 @@ fn main() -> Result<()> {
         ["delete", system] => system.parse::<start::System>()?.delete(),
         ["why", system] => login::why(system),
         ["install", image] => install::install(image),
-        ["install-bootc", sysroot, image] => install::bootc_inside(sysroot.as_ref(), image),
+        ["install-bootc", sysroot, image] => bootc::inside(sysroot.as_ref(), image, false),
+        ["pull-bootc", sysroot, image] => bootc::inside(sysroot.as_ref(), image, true),
+        ["follow-bootc"] => share::start(start::System::Bootc).map(drop),
+        ["bring-bootc", sysroot, new] => bootc::bring(sysroot.as_ref(), new.as_ref()),
+        ["renew-bootc", own, shared] => bootc::renew(own.as_ref(), shared.as_ref()),
         ["start", system] => start::start(system.parse()?),
         // In the user's system
         ["init", user, uid, gid] => init::init(user, uid.parse()?, gid.parse()?),
