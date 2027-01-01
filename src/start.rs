@@ -2,7 +2,6 @@
 use crate::share::Strategy;
 use crate::util::{command, home, podman, read, run, runtime, write};
 use anyhow::{Context, Error, Result, bail};
-use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
 use std::{env, fs};
@@ -47,7 +46,8 @@ impl System {
     /// How users share it. None: everybody has all of it.
     pub fn strategy(self) -> Option<&'static dyn Strategy> {
         match self {
-            System::Bootc | System::Linux => None,
+            System::Bootc => Some(&crate::bootc::Ostree),
+            System::Linux => None,
             System::Nixos => Some(&crate::nixos::STORE),
             System::Namios => Some(&crate::namios::STORE),
         }
@@ -88,22 +88,13 @@ impl System {
 pub fn systems() -> Result<()> {
     for system in System::installed()? {
         let what = match system {
-            System::Bootc => image().unwrap_or_default(),
+            System::Bootc => crate::bootc::image().unwrap_or_default(),
             System::Linux => read(system.directory()?.join("image")).unwrap_or_default(),
             _ => String::new(),
         };
         println!("{}\t{what}", system.name());
     }
     Ok(())
-}
-
-/// The image that bootc in there follows.
-fn image() -> Result<String> {
-    let sysroot = System::Bootc.directory()?;
-    let deployment = Entry::newest(&sysroot.join("boot"))?.deployment(&sysroot)?;
-    let origin = read(deployment.with_added_extension("origin"))?;
-    let image = origin.lines().find_map(|line| line.strip_prefix("container-image-reference="));
-    Ok(image.context("no image")?.trim_start_matches("ostree-unverified-registry:").to_owned())
 }
 
 impl FromStr for System {
@@ -115,7 +106,7 @@ impl FromStr for System {
 
 pub fn start(system: System) -> Result<()> {
     if system == System::Bootc {
-        return bootc();
+        return crate::bootc::start();
     }
     let runtime = runtime()?.join(system.name());
     // The login, for the desktop in there. Not as variables of the container: all of its services would take themselves for a part of it
@@ -135,22 +126,6 @@ pub fn start(system: System) -> Result<()> {
     };
     let version = if system == System::Namios { crate::namios::version()? } else { String::new() };
     write(runtime.join("unit"), format!("STORE={}\nSYSTEM={version}\n", shared.unwrap_or(own)))
-}
-
-/// What the initramfs does in a boot: find the deployment to start.
-fn bootc() -> Result<()> {
-    let sysroot = System::Bootc.directory()?;
-    let deployment = Entry::newest(&sysroot.join("boot"))?.deployment(&sysroot)?;
-    // Programs in the desktop can write to the sysroot. A link that they left there must not lead to the user's files out here
-    let var = sysroot.join("ostree/deploy/default/var");
-    for path in [&deployment, &deployment.join("etc"), &sysroot.join("boot"), &var] {
-        if !path.is_dir() || fs::canonicalize(path)? != *path {
-            bail!("leads out of your system: {}", path.display());
-        }
-    }
-    let link = runtime()?.join("desktop-root");
-    let _ = fs::remove_file(&link);
-    Ok(symlink(deployment, link)?)
 }
 
 /// A boot entry that ostree wrote.
