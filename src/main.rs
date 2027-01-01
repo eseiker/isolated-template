@@ -24,7 +24,7 @@ As root:
   desktop back                        the containers from before the last update
   desktop gnome-lock                  what GNOME's lock screen needs
   desktop labels IMAGE                the SELinux labels of an image that is not in the list of the first login
-  desktop share SYSTEM                one store for all users of it: the first one, or an update. nixos, nixos-unstable or namios
+  desktop share SYSTEM                one store for all users of it: the first one, or an update. nixos, nixos-unstable, namios or a bootc image
   desktop share SYSTEM prune          an update, without what only older ones needed
   desktop share SYSTEM force          an update that no longer waits for who has not logged in since a prune";
 
