@@ -1,4 +1,5 @@
 //! Before a user's system starts, as the user, on the host.
+use crate::share::Strategy;
 use crate::util::{command, home, podman, read, run, runtime, write};
 use anyhow::{Context, Error, Result, bail};
 use std::os::unix::fs::symlink;
@@ -40,6 +41,15 @@ impl System {
             _ if image.starts_with("nixos-") && !image.contains(['/', ':']) => System::Nixos,
             _ if image.contains(' ') => System::Linux,
             _ => System::Bootc,
+        }
+    }
+
+    /// How users share it. None: everybody has all of it.
+    pub fn strategy(self) -> Option<&'static dyn Strategy> {
+        match self {
+            System::Bootc | System::Linux => None,
+            System::Nixos => Some(&crate::nixos::STORE),
+            System::Namios => Some(&crate::namios::STORE),
         }
     }
 

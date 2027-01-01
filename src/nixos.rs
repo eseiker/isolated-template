@@ -1,11 +1,11 @@
 //! NixOS as a user's system: into ~/nixos, as the user, on the host. Later: nixos-rebuild, in the desktop.
 //!   root: / of the system    journal: its log    and for a shared store: share.rs
 //! The system never sees ~/nixos itself, only what is in it. So no link made in there can change what the host mounts.
+use crate::nix::{self, Names, Nix};
 use crate::share::{self, Shared};
 use crate::util::{OWN_IDS, command, container, home, output, podman, run, user, write};
 use anyhow::Result;
 use rustix::process::getuid;
-use std::collections::BTreeSet;
 use std::fs;
 use std::os::unix::fs::symlink;
 use std::path::Path;
@@ -13,6 +13,8 @@ use std::process::Command;
 
 const IMAGE: &str = "docker.io/nixos/nix"; // forgotten again at the end
 const FILES: &str = "--volume=/etc/desktop/nixos:/b:ro";
+
+pub static STORE: Nix = Nix { store: "nix/store", make: share, needed, learn };
 
 /// `image`: "nixos", or "nixos-unstable" for that channel, or another one
 pub fn install(image: &str) -> Result<()> {
@@ -27,11 +29,12 @@ pub fn install(image: &str) -> Result<()> {
     if let Some(shared) = Shared::now(image) {
         // All but the store
         share::install(&shared, &new)?;
+        nix::install(&new)?;
         let from = shared.mine();
-        run(share::copy(&root).args(["bin", "etc", "root", "tmp"].map(|d| from.join(d))))?;
-        run(share::owner().args(["mkdir", "-p"]).arg(root.join("nix/store")))?;
-        run(share::copy(&root.join("nix")).arg(from.join("nix/var")))?;
-        run(inside(&new, Some(&shared)).args(["/bin/sh", "/b/build", &user, &uid, "copy"]))?;
+        run(nix::copy(&root).args(["bin", "etc", "root", "tmp"].map(|d| from.join(d))))?;
+        run(nix::owner().args(["mkdir", "-p"]).arg(root.join("nix/store")))?;
+        run(nix::copy(&root.join("nix")).arg(from.join("nix/var")))?;
+        run(inside(&new, Some(&shared))?.args(["/bin/sh", "/b/build", &user, &uid, "copy"]))?;
     } else {
         download(image, &root, &OWN_IDS, &user, &uid)?;
     }
@@ -39,11 +42,11 @@ pub fn install(image: &str) -> Result<()> {
 }
 
 /// A container on a system that does not run.
-fn inside(nixos: &Path, shared: Option<&Shared>) -> Command {
+fn inside(nixos: &Path, shared: Option<&Shared>) -> Result<Command> {
     let mut inside = container();
-    inside.args(OWN_IDS).arg(FILES).args(shared.map(|shared| shared.volume(nixos)));
+    inside.args(OWN_IDS).arg(FILES).args(shared.map(|shared| shared.volume(nixos)).transpose()?);
     inside.arg("--rootfs").arg(nixos.join("root"));
-    inside
+    Ok(inside)
 }
 
 /// All of it, with Nix from its own image.
@@ -57,7 +60,7 @@ fn download(image: &str, root: &Path, ids: &[&str], user: &str, uid: &str) -> Re
 }
 
 /// As root, for a user called "user". Whether it is another one than `old`
-pub fn share(name: &str, new: &Path, old: Option<&Path>, prune: bool) -> Result<bool> {
+fn share(name: &str, new: &Path, old: Option<&Path>, prune: bool) -> Result<bool> {
     let shell = |script: &[&str]| {
         run(container().args(share::IDS).args([FILES, "--rootfs"]).arg(new).arg("/bin/sh").args(script))
     };
@@ -95,21 +98,21 @@ pub fn share(name: &str, new: &Path, old: Option<&Path>, prune: bool) -> Result<
 }
 
 /// After a prune: collects the garbage, and tells what is left.
-pub fn needed(nixos: &Path, shared: &Shared) -> Result<BTreeSet<String>> {
+fn needed(nixos: &Path, shared: &Shared) -> Result<Names> {
     // Programs in the home may be roots too
     let home = format!("--volume={}:/home/{}", home()?.join("home").display(), user()?);
     let script = "PATH=/nix/var/nix/profiles/system/sw/bin; nix-collect-garbage >&2; nix-store --gc --print-live";
     let mut inside = container();
-    inside.args(OWN_IDS).arg(home).arg(shared.volume(nixos)).arg("--rootfs").arg(nixos.join("root"));
+    inside.args(OWN_IDS).arg(home).arg(shared.volume(nixos)?).arg("--rootfs").arg(nixos.join("root"));
     let live = output(inside.args(["/bin/sh", "-euc", script]).stderr(std::process::Stdio::inherit()))?;
     Ok(live.lines().filter_map(|path| path.strip_prefix("/nix/store/")).map(str::to_owned).collect())
 }
 
 /// Tells Nix what the shared store has.
-pub fn learn(nixos: &Path, shared: &Shared) -> Result<()> {
+fn learn(nixos: &Path, shared: &Shared) -> Result<()> {
     let paths = format!("--volume={}/etc/nixos/paths:/paths:ro", shared.mine().display());
     let script = "PATH=/nix/var/nix/profiles/system/sw/bin; nix-store --load-db < /paths";
     let mut inside = container();
-    inside.args(OWN_IDS).arg(paths).arg(shared.volume(nixos)).arg("--rootfs").arg(nixos.join("root"));
+    inside.args(OWN_IDS).arg(paths).arg(shared.volume(nixos)?).arg("--rootfs").arg(nixos.join("root"));
     run(inside.args(["/bin/sh", "-euc", script]))
 }

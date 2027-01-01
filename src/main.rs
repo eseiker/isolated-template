@@ -6,6 +6,7 @@ mod install;
 mod linux;
 mod login;
 mod namios;
+mod nix;
 mod nixos;
 mod share;
 mod start;
