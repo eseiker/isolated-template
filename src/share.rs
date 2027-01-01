@@ -1,19 +1,19 @@
-//! One /nix/store of the host for all users of a channel of NixOS, and one for namiOS. In their encrypted home each has only what differs,
-//! as an overlay on top of the shared one. What two of these stores have in common is on the disk, and in memory, once.
+//! What the host keeps once for all users of a kind of system. In their encrypted home each has only what differs, as an overlay on top of it.
+//! What to share, and how, is a Strategy, as in nix.rs. What is the same for all is here: the versions, who still needs them, the mounts.
 //!
 //! In /var/lib/NAME, where NAME is "nixos", "nixos-unstable" or another channel, or "namios":
-//!   E.N: a complete system, the N-th since the prune at E. Its store has all that the earlier ones of that E have
+//!   E.N: a complete one, the N-th since the prune at E. It has all that the earlier ones of that E have
 //!   now: a link to the last
 //!   users/E.*: an empty file for each user who needs one of E
 //! A new one is a new directory, because one must not change under somebody's desktop. They share their files as hard links.
 //!
-//! At a login the host mounts /var/lib/NAME at /run/desktop/UID/NAME, with an ID map: root of the user's system owns all of it. So the
-//! programs in there can treat their store as any other. What they delete of the shared one is only hidden from them.
+//! At a login the host mounts /var/lib/NAME at /run/desktop/UID/NAME, with an ID map: the files have the owners that the user's system
+//! knows. So the programs in there can treat them as any other. What they delete of the shared ones is only hidden from them.
 //!
 //! In the home, beside the rest of the system:
-//!   shared: a link to the E.N below    store: what only this user has    work: for the overlay
+//!   shared: a link to the E.N below
 use crate::start::System;
-use crate::util::{command, first_id, output, podman, run};
+use crate::util::{command, first_id, output, run};
 use anyhow::{Context, Result, bail};
 use rustix::process::getuid;
 use std::collections::BTreeSet;
@@ -21,14 +21,25 @@ use std::fs;
 use std::io::ErrorKind;
 use std::os::unix::fs::{MetadataExt, PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::time::{SystemTime, UNIX_EPOCH};
-
-type Names = BTreeSet<String>;
 
 /// Root in the containers that make them is nobody on the host.
 pub const IDS: [&str; 2] = ["--uidmap=0:2000000000:65536", "--gidmap=0:2000000000:65536"];
 const OWNER: u32 = 2000000000;
+
+pub trait Strategy {
+    /// Where the programs are in a shared one. What is also in other shared ones is on the disk once.
+    fn programs(&self) -> &'static str;
+    /// As root: fills `new`. `old` is the last one. Whether it has anything that the last one has not
+    fn make(&self, name: &str, new: &Path, old: Option<&Path>, prune: bool) -> Result<bool>;
+    /// The option of podman for a system in `home`, on top of `shared`.
+    fn volume(&self, shared: &Path, home: &Path) -> String;
+    /// As the user, after a prune: `home` gets what it still needs of the old one.
+    fn bring(&self, home: &Path, old: &Shared, new: &Shared) -> Result<()>;
+    /// As the user, before the first start on top of `shared`.
+    fn renew(&self, home: &Path, shared: &Shared) -> Result<()>;
+}
 
 #[derive(Clone, PartialEq, Debug)]
 pub struct Shared {
@@ -64,10 +75,6 @@ impl Shared {
     /// The last one of an E.
     fn newest(name: &str, epoch: u64) -> Result<Option<Shared>> {
         Ok(Self::versions(name)?.into_iter().filter(|v| v.epoch == epoch).max_by_key(|v| v.number))
-    }
-
-    fn system(&self) -> System {
-        System::of(&self.name)
     }
 
     fn version(&self) -> String {
@@ -108,14 +115,17 @@ impl Shared {
         Ok(())
     }
 
-    /// The option of podman for a system in `directory`.
-    pub fn volume(&self, directory: &Path) -> String {
-        let (shared, directory) = (self.store(&self.mine()), directory.display());
-        format!("--volume={}:/nix/store:O,upperdir={directory}/store,workdir={directory}/work", shared.display())
+    fn strategy(&self) -> Result<&'static dyn Strategy> {
+        System::of(&self.name).strategy().with_context(|| format!("nothing to share: {}", self.name))
     }
 
-    fn store(&self, at: &Path) -> PathBuf {
-        store(self.system(), at)
+    fn programs(&self) -> Result<PathBuf> {
+        Ok(self.path().join(self.strategy()?.programs()))
+    }
+
+    /// The option of podman for a system in `home`.
+    pub fn volume(&self, home: &Path) -> Result<String> {
+        Ok(self.strategy()?.volume(&self.mine(), home))
     }
 }
 
@@ -125,10 +135,6 @@ fn all(name: &str) -> PathBuf {
 
 fn mount_point(uid: u32, name: &str) -> PathBuf {
     format!("/run/desktop/{uid}/{name}").into()
-}
-
-fn store(system: System, shared: &Path) -> PathBuf {
-    shared.join(if system == System::Nixos { "nix/store" } else { "store" })
 }
 
 fn marks(name: &str, epoch: &str) -> Result<Vec<PathBuf>> {
@@ -159,33 +165,13 @@ fn remove(directory: &Path) -> Result<()> {
     }
 }
 
-pub fn names(directory: &Path) -> Result<Names> {
-    let entries = fs::read_dir(directory).with_context(|| directory.display().to_string())?;
-    Ok(entries.map(|entry| Ok(entry?.file_name().into_string().unwrap_or_default())).collect::<std::io::Result<_>>()?)
-}
-
-/// Runs `command` in `directory` with the names, as often as it takes.
-fn each<'a>(
-    directory: &Path,
-    names: impl IntoIterator<Item = &'a String>,
-    command: impl Fn() -> Command,
-) -> Result<()> {
-    let names: Vec<String> = names.into_iter().map(|name| format!("./{name}")).collect();
-    for part in names.chunks(1000) {
-        run(command().args(part).current_dir(directory))?;
-    }
-    Ok(())
-}
-
 /// As root: makes the first one, or the next.
 ///   update    the next has all of the last one
 ///   prune     it has only what it needs itself. Users bring home what they still need at their next login. Until all have, the old one stays
 ///   force     an update that does not wait for them any longer. Who has not moved has to install anew
 pub fn share(name: &str, how: &str) -> Result<()> {
-    let system = System::of(name);
-    if system == System::Bootc {
-        bail!("nothing to share: {name}");
-    }
+    let strategy = System::of(name).strategy().with_context(|| format!("nothing to share: {name}"))?;
+    let prune = how == "prune";
     // Homes that share the disk take most of it at a login. It fails if there are none
     let _ = command("homectl", ["rebalance"]).stderr(Stdio::null()).status();
     let all = all(name);
@@ -202,20 +188,14 @@ pub fn share(name: &str, how: &str) -> Result<()> {
 
     let last = Shared::now(name);
     let old = last.as_ref().map(Shared::path);
-    let made = match system {
-        System::Nixos => crate::nixos::share(name, &new, old.as_deref(), how == "prune"),
-        _ => crate::namios::share(&new).and_then(|()| match &old {
-            Some(old) => reuse(system, &new, old, how == "prune"),
-            None => Ok(true),
-        }),
-    };
+    let made = strategy.make(name, &new, old.as_deref(), prune);
     if made.is_err() {
         remove(&new)?; // the disk may be full
     }
     let changed = made?;
     let now = match last.clone() {
-        Some(last) if how != "prune" && !changed => last,
-        Some(last) if how != "prune" => Shared { number: last.number + 1, ..last },
+        Some(last) if !prune && !changed => last,
+        Some(last) if !prune => Shared { number: last.number + 1, ..last },
         _ => {
             let epoch = SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs();
             Shared { name: name.to_owned(), epoch, number: 1 }
@@ -225,7 +205,7 @@ pub fn share(name: &str, how: &str) -> Result<()> {
         println!("Nothing new");
         remove(&new)?;
     } else {
-        if let Err(e) = join(&store(system, &new), name) {
+        if let Err(e) = join(&new.join(strategy.programs()), name) {
             println!("It takes more room than it could: {e:#}");
         }
         fs::rename(&new, now.path())?;
@@ -244,7 +224,7 @@ pub fn share(name: &str, how: &str) -> Result<()> {
             }
         }
     }
-    let mut waiting = Names::new();
+    let mut waiting = BTreeSet::new();
     for mark in marks(name, "*")? {
         if Shared::epoch_of(&mark) != Some(now.epoch) {
             waiting.insert(output(command("stat", ["-c", "%U"]).arg(&mark))?);
@@ -254,24 +234,11 @@ pub fn share(name: &str, how: &str) -> Result<()> {
     Ok(())
 }
 
-/// A new store takes what is also in the old one as hard links, and the rest too unless it is a prune. Whether anything is new
-fn reuse(system: System, new: &Path, old: &Path, prune: bool) -> Result<bool> {
-    let (new, old) = (store(system, new), store(system, old));
-    let (had, has) = (names(&old)?, names(&new)?);
-    each(&new, had.intersection(&has), || command("rm", ["-rf"]))?;
-    let link = || {
-        let mut link = command("cp", ["-al", "-t"]);
-        link.arg(&new);
-        link
-    };
-    each(&old, had.iter().filter(|name| !prune || has.contains(*name)), link)?;
-    Ok(!has.is_subset(&had))
-}
-
 /// Files of a new store that are also in the ones of other names, or twice in it, become hard links. Only the new one changes: those that
 /// came before have the priority, and went through this themselves.
 fn join(new: &Path, name: &str) -> Result<()> {
-    let others = Shared::all()?.into_iter().filter(|other| other.name != name).map(|other| other.store(&other.path()));
+    let others = Shared::all()?.into_iter().filter(|other| other.name != name);
+    let others = others.map(|other| other.programs()).collect::<Result<Vec<_>>>()?;
     run(command("hardlink", ["--quiet", "--ignore-time", "--prioritize-trees"]).args(others).arg(new))
 }
 
@@ -304,16 +271,11 @@ pub fn unmount(uid: u32) -> Result<()> {
     Ok(())
 }
 
-/// The directories for a new system on top of the shared one.
+/// For a new system in `new`, on top of the shared one.
 pub fn install(shared: &Shared, new: &Path) -> Result<()> {
     shared.keep()?;
-    for part in ["store", "work"] {
-        fs::create_dir(new.join(part))?;
-    }
-    // 1 in "podman unshare" is root of the system
-    run(podman(["unshare", "chown", "1:1"]).arg(new.join("store")))?;
     symlink(shared.mine(), new.join("shared"))?;
-    // At its first start it learns what else is in the shared store
+    // At its first start it learns what else is there
     Ok(fs::write(new.join("renew"), "")?)
 }
 
@@ -330,7 +292,7 @@ pub fn forget(system: System) -> Result<()> {
     Ok(())
 }
 
-/// Before the system starts: the option of podman for its store, if it is on top of a shared one.
+/// Before the system starts: the option of podman for what it shares, if it does.
 pub fn start(system: System) -> Result<Option<String>> {
     let directory = system.directory()?;
     let link = directory.join("shared");
@@ -343,11 +305,12 @@ pub fn start(system: System) -> Result<Option<String>> {
         directory.display()
     );
     let had = Shared::newest(&name, had.epoch)?.context(gone)?;
+    let strategy = had.strategy()?;
     let mut now = Shared::now(&name).unwrap_or_else(|| had.clone());
     now.keep()?;
     if now.epoch != had.epoch {
         println!("Moving to the new shared store");
-        if let Err(e) = bring(&directory, &had, &now) {
+        if let Err(e) = strategy.bring(&directory, &had, &now) {
             println!("That failed, your system stays on the old one: {e:#}");
             now = had;
         }
@@ -356,7 +319,7 @@ pub fn start(system: System) -> Result<Option<String>> {
     if fs::read_link(&link)? != now.mine() || marker.exists() {
         fs::write(&marker, "")?;
         relink(now.mine(), &link)?;
-        renew(&directory, &now)?;
+        strategy.renew(&directory, &now)?;
         fs::remove_file(marker)?;
     }
     for mark in marks(&name, "*")? {
@@ -364,53 +327,7 @@ pub fn start(system: System) -> Result<Option<String>> {
             fs::remove_file(mark)?;
         }
     }
-    Ok(Some(now.volume(&directory)))
-}
-
-/// After a prune: what the system still needs of the old store, and the new one lacks, comes into the home.
-fn bring(directory: &Path, old: &Shared, new: &Shared) -> Result<()> {
-    let needed: Names = match old.system() {
-        System::Nixos => crate::nixos::needed(directory, old)?,
-        _ => crate::namios::needed(directory, old)?,
-    };
-    let there: Names = &names(&directory.join("store"))? | &names(&new.store(&new.mine()))?;
-    let part = directory.join("part");
-    run(podman(["unshare", "rm", "-rf"]).arg(&part))?;
-    fs::create_dir(&part)?;
-    run(podman(["unshare", "chown", "1:1"]).arg(&part))?;
-    each(&old.store(&old.mine()), needed.difference(&there), || copy(&part))?;
-    each(&part, &names(&part)?, || {
-        let mut finish = podman(["unshare", "mv", "-t"]);
-        finish.arg(directory.join("store"));
-        finish
-    })?;
-    rustix::fs::sync();
-    run(podman(["unshare", "rm", "-rf"]).arg(part))
-}
-
-/// The start of a command that runs as root of the user's system. The home around it is closed to that one, hence the capability.
-pub fn owner() -> Command {
-    let mut owner = podman(["unshare", "setpriv", "--reuid=1", "--regid=1", "--clear-groups"]);
-    owner.args(["--inh-caps=+dac_override", "--ambient-caps=+dac_override"]);
-    owner
-}
-
-/// Copies into a directory as root of the user's system.
-pub fn copy(to: &Path) -> Command {
-    let mut copy = owner();
-    copy.args(["cp", "-R", "--preserve=mode,timestamps,links", "-t"]).arg(to);
-    copy
-}
-
-/// On top of another shared store, while nothing runs on it: what that one has goes from the own part, and the system learns of it.
-fn renew(directory: &Path, shared: &Shared) -> Result<()> {
-    let own = directory.join("store");
-    let both = &names(&own)? & &names(&shared.store(&shared.mine()))?;
-    each(&own, &both, || podman(["unshare", "rm", "-rf"]))?;
-    match shared.system() {
-        System::Nixos => crate::nixos::learn(directory, shared),
-        _ => crate::namios::learn(directory, shared),
-    }
+    now.volume(&directory).map(Some)
 }
 
 #[cfg(test)]
@@ -424,22 +341,5 @@ mod tests {
         assert_eq!(shared.path(), Path::new("/var/lib/nixos-unstable/1767000000.12"));
         assert_eq!(Shared::parse("/var/lib/nixos/new".as_ref()), None);
         assert_eq!(Shared::epoch_of("/var/lib/nixos/users/1767000000.aB3dEf".as_ref()), Some(1767000000));
-    }
-
-    #[test]
-    fn stores_are_reused() {
-        let base = std::env::temp_dir().join(format!("reuse-{}", std::process::id()));
-        let (old, new) = (base.join("old"), base.join("new"));
-        for file in ["old/store/a/x", "old/store/b/x", "new/store/b/x", "new/store/c/x"] {
-            fs::create_dir_all(base.join(file).parent().unwrap()).unwrap();
-            fs::write(base.join(file), "x").unwrap();
-        }
-        let inode = |file: &str| fs::metadata(base.join(file)).unwrap().ino();
-        assert!(reuse(System::Namios, &new, &old, true).unwrap());
-        assert_eq!(names(&new.join("store")).unwrap().into_iter().collect::<Vec<_>>(), ["b", "c"]);
-        assert_eq!(inode("old/store/b/x"), inode("new/store/b/x"));
-        assert!(reuse(System::Namios, &new, &old, false).unwrap());
-        assert_eq!(names(&new.join("store")).unwrap().into_iter().collect::<Vec<_>>(), ["a", "b", "c"]);
-        fs::remove_dir_all(base).unwrap();
     }
 }
