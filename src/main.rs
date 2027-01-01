@@ -20,7 +20,7 @@ const HELP: &str = "\
 As root:
   desktop setup                       what a stock Fedora bootc needs, once
   desktop user NAME [OPTION...]       add a user; the options are those of homectl
-  desktop update [NAME...]            fetch the containers of the host: host, greetd, sound, cockpit, gdm, fairydust
+  desktop update [NAME...]            fetch the containers of the host: host, greetd, sound, cockpit, gdm, mesa, fairydust
   desktop back                        the containers from before the last update
   desktop gnome-lock                  what GNOME's lock screen needs
   desktop labels IMAGE                the SELinux labels of an image that is not in the list of the first login

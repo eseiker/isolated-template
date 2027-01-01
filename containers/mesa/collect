@@ -1,0 +1,51 @@
+# Into /mesa: what a system finds at /run/mesa, and a flatpak as its GL extension "host"
+set -ex
+cd /usr/lib64
+mkdir -p /mesa/{lib/gbm,own,glx,egl,vk,glvnd/egl_vendor.d,vulkan/icd.d}
+case $(uname -m) in aarch64) vulkan=aurora ;; *) vulkan="lvp radeon" ;; esac
+
+cp -L libEGL_mesa.so.0 libGLX_mesa.so.0 /mesa/lib
+cp libgallium-*.so /mesa/own
+cp gbm/dri_gbm.so /mesa/lib/gbm
+cp -r /usr/share/drirc.d /mesa
+for name in $vulkan; do
+    cp "libvulkan_$name.so" /mesa/lib
+    icd=/usr/share/vulkan/icd.d/${name}_icd.$(uname -m).json
+    sed 's|/usr/lib64|/run/mesa/lib|' "$icd" > "/mesa/vk/${icd##*/}"
+    sed 's|/usr/lib64/||' "$icd" > "/mesa/vulkan/icd.d/${icd##*/}"
+done
+# What they need and not every system has. The rest must be the system's own: one program cannot have two of it.
+# Not in lib, which flatpak gives to all programs, and whose files it remembers from before an update
+find /mesa/{lib,own} -name '*.so*' -exec ldd {} + | awk '/lib(LLVM|SPIRV|edit|xml2|sensors|display-info|xcb-keysyms|xshmfence|Xxf86vm)/ { print $3 }' |
+    sort -u | xargs cp -Lt /mesa/own
+wayland-scanner public-code /usr/share/wayland/wayland.xml /tmp/wayland.c
+names='wl_fixes_interface wl_display_create_queue_with_name wl_display_dispatch_queue_timeout'
+echo "{ global: ${names// /;}; local: *; };" > /tmp/only
+gcc -shared -fPIC -O2 -Wall -Wl,-soname,libnewer.so,--version-script=/tmp/only -o /mesa/own/libnewer.so /newer.c /tmp/wayland.c -lwayland-client
+files=$(find /mesa/{lib,own} -name '*.so*')
+for file in $files; do
+    # After libwayland: patchelf adds in front
+    if [[ $file != */libnewer.so ]] && nm -D --undefined-only "$file" | grep -qE "${names// /|}"; then
+        patchelf --remove-needed libwayland-client.so.0 "$file"
+        patchelf --add-needed libnewer.so "$file"
+        patchelf --add-needed libwayland-client.so.0 "$file"
+    fi
+    # $ORIGIN for flatpaks, mesa-needs for desktop.nix
+    patchelf --set-rpath '/run/mesa/own:$ORIGIN:$ORIGIN/../own:$ORIGIN/../../own:/run/mesa-needs' "$file"
+done
+ln -s /mesa /run/mesa
+ldd -r $files | (! grep -E 'undefined|not found')
+
+# Programs look for GLX by its name alone. Only it, or they would take the rest from here too
+ln -s ../lib/libGLX_mesa.so.0 /mesa/glx/
+cp /usr/share/glvnd/egl_vendor.d/50_mesa.json /mesa/glvnd/egl_vendor.d/
+sed 's|libEGL|/run/mesa/lib/libEGL|' /usr/share/glvnd/egl_vendor.d/50_mesa.json > /mesa/egl/50_mesa.json
+# Without /run/mesa, in a container of the user, the other paths count
+cat > /mesa/env <<E2
+__EGL_VENDOR_LIBRARY_DIRS=/run/mesa/egl:/etc/glvnd/egl_vendor.d:/usr/share/glvnd/egl_vendor.d
+GBM_BACKENDS_PATH=/run/mesa/lib/gbm:/usr/lib64/gbm:/usr/lib/gbm:/usr/lib/$(uname -m)-linux-gnu/gbm:/usr/lib/$(uname -m)-linux-gnu/GL/lib/gbm
+VK_ADD_DRIVER_FILES=$(ls /mesa/vk/* | sed 's|^|/run|' | paste -sd:)
+DRIRC_CONFIGDIR=/run/mesa/drirc.d
+LD_LIBRARY_PATH=/run/mesa/glx
+E2
+cat /mesa/env; du -ah /mesa

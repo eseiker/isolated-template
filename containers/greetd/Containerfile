@@ -4,3 +4,5 @@ RUN ls /usr/lib64/security/pam_systemd_home.so && authselect select local with-s
 COPY config.toml /etc/greetd/
 # The program is there when it runs. What the login screen offers: the desktop, or first the question which one
 RUN ln -s /etc/desktop/desktop /usr/bin/desktop && printf '%s\n' 'desktop login' 'desktop choose' > /etc/greetd/environments
+# The Mesa of the host, if there is one, by pam_env
+RUN ln -sf /run/mesa/env /etc/environment

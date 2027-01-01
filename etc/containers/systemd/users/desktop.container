@@ -39,6 +39,8 @@ SecurityLabelDisable=true
 Unmask=/proc/*
 Network=host
 AddDevice=/dev/dri
+# One Mesa for all systems, where the machine needs it
+Volume=/var/lib/desktop/mesa:/run/mesa:ro
 # For the document portal, by which flatpaks open files
 AddDevice=-/dev/fuse
 # For podman in there: its containers get a network of their own by it

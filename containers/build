@@ -12,6 +12,6 @@ echo "$1" > "$files/etc/desktop/from"
 chmod -R u=rwX,go=rX "$files/etc"
 podman build --label=desktop=yes -t "$1:host-$(uname -m)" -f containers/host/Containerfile "$files"
 
-for name in greetd sound cockpit gdm; do
+for name in greetd sound cockpit gdm mesa; do
     podman build --label=desktop=yes --pull=newer -t "$1:$name-$(uname -m)" "containers/$name"
 done
