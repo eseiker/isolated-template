@@ -21,6 +21,8 @@ Sound, on the sound card of the VM, whose output was recorded and the tones in i
 
 fairydust: only with the kernel of Fedora Asahi's `base-atomic:45` in an emulated machine, no Mac, and with the container's files as the whole system. Its module goes in and the kernel's `tps6598x` runs on it; without one that fits, or with a broken one, the kernel's own is back.
 
+One Mesa for all desktops: in the VM, with AlmaLinux's Mesa and no GPU, so that the processor draws. The login screen, GNOME of Silverblue and of Debian 13, and sway of NixOS had it loaded, and not their own; on Debian also GLX, EGL and a Vulkan window on Wayland; on Silverblue and Debian a GNOME application from Flathub. Without it, each had its own again. Debian could still reinstall its Mesa. Aurora's Mesa itself was loaded on aarch64 only in containers of Fedora 45, Debian 13, Ubuntu 26.04, openSUSE Tumbleweed and NixOS 26.11, without its GPU driver in use.
+
 Another system on the login screen, one user: from Fedora Sway Atomic to NixOS, back without a download and with `/etc` as it was, to NixOS again while Fedora could not start, both deleted, a new Fedora. Then 20 logouts of NixOS and 9 of Fedora, each closed the home. Not with namiOS, nor from one bootc image to another.
 
 NixOS, namiOS and the ordinary distributions: see [NixOS.md](NixOS.md), [namiOS.md](namiOS.md), [distributions.md](distributions.md) and [shared-store.md](shared-store.md).

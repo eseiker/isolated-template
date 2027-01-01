@@ -21,7 +21,7 @@ The first line puts the files of [`etc`](etc) into `/etc`, and one program, `/et
 - the sound, `/var/lib/desktop/sound`, 540 MB: [docs/sound.md](docs/sound.md).
 - cockpit, `localhost/cockpit`, 146 MB: http://127.0.0.1:9090, for this machine only.
 
-For who needs it: GNOME's [lock screen](docs/lock-screen.md), one store for all users of [NixOS](docs/NixOS.md) or [namiOS](docs/namiOS.md), and displays on USB-C on [Macs](docs/macs.md).
+For who needs it: GNOME's [lock screen](docs/lock-screen.md), one store for all users of [NixOS](docs/NixOS.md) or [namiOS](docs/namiOS.md), displays on USB-C on [Macs](docs/macs.md), and [one Mesa for all](docs/mesa.md) on Macs with Aurora's kernel.
 
 ## Make it yours
 
