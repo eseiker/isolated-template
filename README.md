@@ -2,7 +2,7 @@
 
 The base image keeps the kernel, systemd, podman and a login screen. Each user has their whole system, desktop included, in their own home: a stock bootc image, such as Fedora Silverblue, installed there at the first login. It runs as a rootless container, by their own `systemd --user`, directly on the screen, and the real `bootc` in it updates it. Nobody builds an image for that.
 
-It is for a stock `fedora-bootc:45`. All that is added runs in containers, or is a file in `/etc`: the login screen (greetd, gtkgreet, cage), the unit that starts a user's system, the sound beside each desktop, cockpit, and on request GNOME's lock screen. Homes are those of systemd-homed. Nothing is added to `/usr`: no RPM, no layer. NixOS and namiOS work too, instead of a bootc image.
+It is for a stock `fedora-bootc:45`. All that is added runs in containers, or is a file in `/etc`: the login screen (greetd, gtkgreet, cage), the unit that starts a user's system, the sound beside each desktop, cockpit, and on request GNOME's lock screen. Homes are those of systemd-homed. Nothing is added to `/usr`: no RPM, no layer. NixOS, namiOS and ordinary distributions, such as Debian or Arch Linux, work too, instead of a bootc image.
 
 Only for users of systemd-homed. Those of `useradd` do not work here.
 
@@ -53,11 +53,11 @@ On the login screen, choose `desktop choose` instead of `desktop login`, then lo
 - Choose one that you have, and it starts, as you left it, without a download. Later logins start it too.
 - "Delete" removes one, for good, with its `/etc` and `/var`.
 
-There is one of each kind: a bootc image, NixOS, namiOS. From one bootc image to another, use `sudo bootc switch` in the desktop, or delete the one you have first. Each takes 5 to 8 GB. This works too when your system no longer starts.
+There is one of each kind: a bootc image, an ordinary distribution, NixOS, namiOS. From one bootc image to another, use `sudo bootc switch` in the desktop, or delete the one you have first. Each takes 5 to 8 GB. This works too when your system no longer starts.
 
 ## Another image
 
-The question also takes the name of any other image. It must be a bootc image with a desktop; an ordinary container image does not work. It starts the first session in the image's `/usr/share/wayland-sessions`, GNOME's classic one left out. For another one, write your own `session.service`, after the example of `/etc/desktop/session.service` on the host, into `~/.config/systemd/user` in your desktop.
+The question also takes the name of any other image. A bootc image must have a desktop. To that of an ordinary distribution add the packages of one, as in `docker.io/library/debian:trixie task-gnome-desktop`: [docs/distributions.md](docs/distributions.md). It starts the first session in the image's `/usr/share/wayland-sessions`, GNOME's classic one left out. For another one, write your own `session.service`, after the example of `/etc/desktop/session.service` on the host, into `~/.config/systemd/user` in your desktop.
 
 A new kind of image needs an administrator once, on the host:
 

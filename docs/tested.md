@@ -23,7 +23,7 @@ fairydust: only with the kernel of Fedora Asahi's `base-atomic:45` in an emulate
 
 Another system on the login screen, one user: from Fedora Sway Atomic to NixOS, back without a download and with `/etc` as it was, to NixOS again while Fedora could not start, both deleted, a new Fedora. Then 20 logouts of NixOS and 9 of Fedora, each closed the home. Not with namiOS, nor from one bootc image to another.
 
-NixOS and namiOS: see [NixOS.md](NixOS.md), [namiOS.md](namiOS.md) and [shared-store.md](shared-store.md).
+NixOS, namiOS and the ordinary distributions: see [NixOS.md](NixOS.md), [namiOS.md](namiOS.md), [distributions.md](distributions.md) and [shared-store.md](shared-store.md).
 
 Not tested: a real GPU, aarch64, a Mac, a PS5. Sound on a real card, Hangul, suspend, bluetooth, removable disks, more than one screen. A password change. Two desktops at once in homes that share the disk; a power cut there. `desktop setup` on `base-atomic:45`, fairydust's container started by podman there, and a display through it. The updates on a host with composefs, and a new Fedora version. A desktop on EL.
 
