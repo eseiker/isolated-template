@@ -4,10 +4,12 @@ use crate::util::read;
 use anyhow::{Context, Result, bail};
 use rustix::fs::{MemfdFlags, SeekFrom};
 use serde_json::{Value, json};
-use std::fs::File;
+use std::fs::{self, File};
 use std::io::{Read, Write};
 use std::os::unix::process::CommandExt;
 use std::process::{Command, Stdio};
+use std::thread::sleep;
+use std::time::Duration;
 
 const HOMEWORK: &str = "/usr/lib/systemd/systemd-homework";
 /// What btrfs needs to move its data around: with 1 GiB half of the tries failed, with 2 none.
@@ -23,6 +25,9 @@ pub fn work(verb: &str) -> Result<()> {
     }
     let mut record = String::new();
     std::io::stdin().read_to_string(&mut record)?;
+    if let Err(error) = wait(&record) {
+        eprintln!("{error:#}");
+    }
     let last = match shrink(&record) {
         Ok(record) => record,
         Err(error) => {
@@ -32,6 +37,23 @@ pub fn work(verb: &str) -> Result<()> {
         }
     };
     bail!(Command::new(HOMEWORK).arg(verb).stdin(input(&last)?).exec());
+}
+
+/// homed does not wait for the end of user@.service, which unmounts what the host shares: that has its upper directory in the home.
+fn wait(record: &str) -> Result<()> {
+    let id = uid(record, read("/etc/machine-id")?.trim()).context("no user ID in the record")?;
+    let service = format!("/sys/fs/cgroup/user.slice/user-{id}.slice/user@{id}.service");
+    for _ in 0..300 {
+        if !fs::exists(&service)? {
+            return Ok(());
+        }
+        sleep(Duration::from_millis(100));
+    }
+    bail!("user@{id}.service does not end")
+}
+
+fn uid(record: &str, machine: &str) -> Option<u64> {
+    serde_json::from_str::<Value>(record).ok()?["binding"][machine]["uid"].as_u64()
 }
 
 /// Returns the record to close the home with.
@@ -95,6 +117,13 @@ mod tests {
         assert_eq!(size(5 << 30, 90 << 30), Some((7 << 30) + AROUND));
         assert_eq!(size(5 << 30, 7 << 30), None);
         assert_eq!(size(0, 1 << 30), None);
+    }
+
+    #[test]
+    fn finds_the_user_id() {
+        let record = r#"{"userName":"un","binding":{"m":{"uid":60166}}}"#;
+        assert_eq!(uid(record, "m"), Some(60166));
+        assert_eq!(uid(record, "other"), None);
     }
 
     #[test]
