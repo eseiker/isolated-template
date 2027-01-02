@@ -68,7 +68,9 @@ pub fn inside(sysroot: &Path, image: &str, pull: bool) -> Result<()> {
     }
     mount_bind_recursive("/tmp", "/run")?;
 
-    let tool = |program: &str, args: &[&str]| run(command(program, args).env("HOME", "/run"));
+    // In a unit of systemd a new bootc downloads as "nobody", whom these IDs do not have
+    let tool =
+        |program: &str, args: &[&str]| run(command(program, args).env("HOME", "/run").env_remove("INVOCATION_ID"));
     let path = sysroot.to_str().context("the home has a strange name")?;
     let repo = format!("{path}/ostree/repo");
     if !Path::new(&repo).exists() {
@@ -77,7 +79,7 @@ pub fn inside(sysroot: &Path, image: &str, pull: bool) -> Result<()> {
     }
     let from = format!("ostree-unverified-registry:{image}");
     if pull {
-        return tool("ostree", &["container", "image", "pull", &repo, &from]);
+        return tool("bootc", &["internals", "ostree-container", "image", "pull", &repo, &from]);
     }
     tool("ostree", &["admin", "os-init", "default", "--sysroot", path])?;
     let deploy = ["internals", "ostree-container", "image", "deploy", "--stateroot", "default"];
