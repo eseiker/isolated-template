@@ -1,0 +1,7 @@
+(type passt_exec_t) (roletype object_r passt_exec_t) (typeattributeset file_type (passt_exec_t))
+(type passt_log_t) (roletype object_r passt_log_t) (typeattributeset file_type (passt_log_t))
+(type passt_repair_exec_t) (roletype object_r passt_repair_exec_t) (typeattributeset file_type (passt_repair_exec_t))
+(type pasta_exec_t) (roletype object_r pasta_exec_t) (typeattributeset file_type (pasta_exec_t))
+(type pasta_log_t) (roletype object_r pasta_log_t) (typeattributeset file_type (pasta_log_t))
+(type pasta_pid_t) (roletype object_r pasta_pid_t) (typeattributeset file_type (pasta_pid_t))
+(type pesto_exec_t) (roletype object_r pesto_exec_t) (typeattributeset file_type (pesto_exec_t))

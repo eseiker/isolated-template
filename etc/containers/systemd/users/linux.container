@@ -62,5 +62,5 @@ EnvironmentFile=-%t/linux/unit
 RuntimeDirectory=linux sound desktop
 RuntimeDirectoryMode=0700
 # The sound is in the namespaces of this container, which podman does not remove before it
-ExecStop=-/usr/bin/systemctl --user stop sound.service
+ExecStop=-systemctl --user stop sound.service
 TimeoutStopSec=110

@@ -61,8 +61,8 @@ pub fn inside(sysroot: &Path, image: &str, pull: bool) -> Result<()> {
     // In a /run without what tells that the host is an ostree system, but with its DNS
     mount_change("/", MountPropagationFlags::PRIVATE | MountPropagationFlags::REC)?;
     mount("none", "/tmp", "tmpfs", MountFlags::empty(), None)?;
-    // and with the sysroot, if it is on top of a shared one
-    for kept in ["systemd", "desktop"].iter().filter(|kept| Path::new("/run").join(kept).exists()) {
+    // and with the sysroot, if it is on top of a shared one, and the programs of NixOS
+    for kept in ["systemd", "desktop", "current-system"].iter().filter(|kept| Path::new("/run").join(kept).exists()) {
         fs::create_dir(Path::new("/tmp").join(kept))?;
         mount_bind_recursive(Path::new("/run").join(kept), Path::new("/tmp").join(kept))?;
     }

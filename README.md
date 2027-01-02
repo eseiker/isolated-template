@@ -4,6 +4,8 @@ The base image keeps the kernel, systemd, podman and a login screen. Each user h
 
 It is for a stock `fedora-bootc:45`. All that is added runs in containers, or is a file in `/etc`: the login screen (greetd, gtkgreet, cage), the unit that starts a user's system, the sound beside each desktop, cockpit, and on request GNOME's lock screen. Homes are those of systemd-homed. Nothing is added to `/usr`: no RPM, no layer. NixOS, namiOS and ordinary distributions, such as Debian or Arch Linux, work too, instead of a bootc image.
 
+A NixOS can be the host too: [docs/NixOS-host.md](docs/NixOS-host.md).
+
 Only for users of systemd-homed. Those of `useradd` do not work here.
 
 ## Install the base
