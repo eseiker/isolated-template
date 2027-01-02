@@ -44,7 +44,8 @@ pub fn update(names: &[&str]) -> Result<()> {
     fs::set_permissions(STATE, fs::Permissions::from_mode(0o755))?;
     let lock = File::create(format!("{STATE}/lock"))?;
     lock.lock()?;
-    let names = if names.is_empty() { everything()? } else { names.to_vec() };
+    let all = names.is_empty();
+    let names = if all { everything()? } else { names.to_vec() };
     for name in names {
         println!("+ update {name}");
         if name == "fairydust" {
@@ -55,6 +56,11 @@ pub fn update(names: &[&str]) -> Result<()> {
             directory(name)?;
         } else if pull(name)? && name == "host" {
             files()?;
+            if all {
+                // Only the new program knows which containers there are now
+                drop(lock);
+                return run(command("/etc/desktop/desktop", ["update"]));
+            }
         }
     }
     run(podman(["image", "prune", "--force", "--filter=label=desktop"]))
@@ -178,6 +184,10 @@ fn unpack(name: &str, image: &str) -> Result<()> {
 
 /// Before the login screen starts: no desktop runs then that has the old ones.
 pub fn switch() -> Result<()> {
+    if is_empty("base") {
+        // The program from before `base` has updated the host
+        update(&["base"])?;
+    }
     for name in DIRECTORIES {
         let [now, new, old] = ["", ".new", ".old"].map(|end| format!("{STATE}/{name}{end}"));
         if Path::new(&new).exists() {
