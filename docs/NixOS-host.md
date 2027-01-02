@@ -19,4 +19,4 @@ Different from Fedora:
 
 ## SELinux
 
-NixOS has none of its own. With [nixos-selinux](https://github.com/WitteShadovv/nixos-selinux), Fedora's policy for NixOS, this module adds the labels that Fedora's desktop images have and that policy does not. For an image with still others, add a file like [`labels.cil`](../nixos/labels.cil) to `security.selinux.policy.extraModules`: `desktop labels` cannot change the policy here.
+NixOS has none of its own. With [nixos-selinux](https://github.com/WitteShadovv/nixos-selinux), Fedora's policy for NixOS, this module adds the labels that Fedora's desktop images have and that policy does not, and the types of the [users' containers](host-root.md#what-your-desktop-can-still-reach). For an image with still others, add a file like [`labels.cil`](../nixos/labels.cil) to `security.selinux.policy.extraModules`: `desktop labels` cannot change the policy here.
