@@ -41,7 +41,13 @@ This separates systems, and keeps what starts your system out of reach. It is st
 
 With your password, a program in there is you on the host, by `ssh localhost`; and root, if you are in `wheel`, by any way in the table above.
 
-It runs without SELinux separation. Other users' files stay closed to it by their IDs. A LUKS home is also encrypted while its user is logged out.
+SELinux holds it in a type of its own, `desktop_t`, and the sound in `desktop_sound_t`; the rules are in [`desktop-container.cil`](../etc/desktop/desktop-container.cil). On top of the IDs and mounts of a container, and also for its root, they keep out:
+
+- devices other than the GPU, input, fuse, tun, kvm and terminals. Only the sound's container gets sound cards and cameras, and it gets no input;
+- programs of the host behind a socket, other than those it needs: logind's and homed's users, DNS, the journal, the check of a password;
+- loading eBPF programs, io_uring and perf.
+
+They do not tell your files from another user's: the files of an image have all the names that a host's have, and `bootc` has to write them. Other users' files stay closed by their IDs, and a LUKS home is also encrypted while its user is logged out. An install runs without these rules, in a container of its own.
 
 What it takes for `bootc` and Flatpak, plainly:
 
