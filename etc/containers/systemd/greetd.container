@@ -3,6 +3,8 @@
 [Unit]
 After=systemd-user-sessions.service plymouth-quit-wait.service getty@tty1.service
 Conflicts=getty@tty1.service
+# Without a network yet it tries again
+StartLimitIntervalSec=0
 
 [Quadlet]
 # Do not wait for the network
@@ -35,6 +37,8 @@ Volume=/etc/machine-id:/etc/machine-id:ro
 
 [Service]
 ExecStartPre=/etc/desktop/desktop switch
+# It may have to fetch `base` first
+TimeoutStartSec=infinity
 Restart=always
 RestartSec=1
 
