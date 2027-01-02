@@ -23,10 +23,14 @@ fairydust: only with the kernel of Fedora Asahi's `base-atomic:45` in an emulate
 
 One Mesa for all desktops: in the VM, with AlmaLinux's Mesa and no GPU, so that the processor draws. The login screen, GNOME of Silverblue and of Debian 13, and sway of NixOS had it loaded, and not their own; on Debian also GLX, EGL and a Vulkan window on Wayland; on Silverblue and Debian a GNOME application from Flathub. Without it, each had its own again. Debian could still reinstall its Mesa. Aurora's Mesa itself was loaded on aarch64 only in containers of Fedora 45, Debian 13, Ubuntu 26.04, openSUSE Tumbleweed and NixOS 26.11, without its GPU driver in use.
 
+On a Mac with an M2 Pro and Aurora's kernel, a container of Debian 13 with Aurora's Mesa from the host drew with the GPU, by OpenGL and Vulkan, and with its own only with the processor. A whole desktop there is still to come.
+
 Another system on the login screen, one user: from Fedora Sway Atomic to NixOS, back without a download and with `/etc` as it was, to NixOS again while Fedora could not start, both deleted, a new Fedora. Then 20 logouts of NixOS and 9 of Fedora, each closed the home. Not with namiOS, nor from one bootc image to another.
+
+[NixOS as the host](NixOS-host.md), nixpkgs of 2026-12-26 with systemd 262.2 and nixos-selinux 0.3.0, permissive at the first boot and enforcing after it: a switch of the configuration, which kept the IDs of the users; one user with Silverblue and one with Fedora Sway Atomic, both in LUKS homes of a fixed size; typing, `sudo`, `bootc upgrade`, `switch` and `rollback`, swaylock with a wrong and the right password, one tone of sound, logout. Nothing that matters was refused. Not done there: homes that share the disk, `run0`, NixOS and the other systems for users, Flatpak, a stable release of NixOS, aarch64.
 
 NixOS, namiOS and the ordinary distributions: see [NixOS.md](NixOS.md), [namiOS.md](namiOS.md), [distributions.md](distributions.md) and [shared-store.md](shared-store.md).
 
-Not tested: a real GPU, aarch64, a Mac, a PS5. Sound on a real card, Hangul, suspend, bluetooth, removable disks, more than one screen. A password change. Two desktops at once in homes that share the disk; a power cut there. `desktop setup` on `base-atomic:45`, fairydust's container started by podman there, and a display through it. The updates on a host with composefs, and a new Fedora version. A desktop on EL.
+Not tested: a desktop on a real GPU, on aarch64, a Mac or a PS5. Sound on a real card, Hangul, suspend, bluetooth, removable disks, more than one screen. A password change. Two desktops at once in homes that share the disk; a power cut there. `desktop setup` on `base-atomic:45`, fairydust's container started by podman there, and a display through it. The updates on a host with composefs, and a new Fedora version. A desktop on EL.
 
 One thing of GNOME Shell 51, which it also does without all this: a window that opens by itself while the overview is open, as after login, looks active when the overview closes, but gets no keys. Start the program from the overview, or after closing it.
