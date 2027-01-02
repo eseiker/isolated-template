@@ -12,7 +12,9 @@ As root of the host:
 | `desktop share nixos prune` | update it, and keep only what it needs itself |
 | `desktop share nixos force` | update it, and do not wait for users who have not moved |
 
-The same with `nixos-unstable`, or another channel of NixOS, with `namios`, whose updates need 7 GB of free space while they are made, and with the name of a bootc image as the first login has it, such as `ghcr.io/ublue-os/bluefin:stable`. Homes that share the disk give back what they can first ([homes.md](homes.md)). `desktop` is `/etc/desktop/desktop`. A store is in `/var/lib`, under that name, not encrypted: it has the programs that everybody starts with, nothing of a user.
+The same with `nixos-unstable`, or another channel of NixOS, with `namios`, whose updates need 7 GB of free space while they are made, and with the name of a bootc image, such as `ghcr.io/ublue-os/bluefin:stable`. Homes that share the disk give back what they can first ([homes.md](homes.md)). `desktop` is `/etc/desktop/desktop`. A store is in `/var/lib`, under that name, not encrypted: it has the programs that everybody starts with, nothing of a user.
+
+The stores of NixOS have sway. Another desktop is downloaded into the home.
 
 It is for who installs their system after that. A system that is all in its home stays as it is.
 
@@ -24,13 +26,13 @@ After a prune, a user's next login first brings home what their system still nee
 
 `force` ends that. Their login then says that the host no longer has what their system needs. A new one, with the old settings kept, on a text console (Ctrl+Alt+F3):
 
-    mv ~/nixos ~/nixos.old      # or namios, or sysroot
+    mv ~/system/nixos ~/nixos.old      # or namios, or sysroot
 
-Then log in with `desktop choose`, and choose it again. The settings are in `~/nixos.old/root/etc/nixos`, `~/namios.old/root/etc/nami`, or `~/sysroot.old/own/ostree/deploy/default/deploy/*/etc`. To delete the rest later: `podman unshare rm -rf ~/nixos.old`.
+Then log in, and the question comes: install it again. The settings are in `~/nixos.old/root/etc/nixos`, `~/namios.old/root/etc/nami`, or `~/sysroot.old/own/ostree/deploy/default/deploy/*/etc`. To delete the rest later: `podman unshare rm -rf ~/nixos.old`.
 
 ## How it works
 
-`/nix/store` of NixOS and namiOS is an overlay: the shared store below, and `/home/NAME.host/nixos/store` above it. At a login the host mounts the shared store for that user with an ID map, read-only, at `/run/desktop/UID`: to their system it looks as if its own root had made it. So Nix and nami treat it as any other store. Collecting garbage hides a program of the shared store from that user only, and frees nothing.
+`/nix/store` of NixOS and namiOS is an overlay: the shared store below, and `/home/NAME.host/system/nixos/store` above it. At a login the host mounts the shared store for that user with an ID map, read-only, at `/run/desktop/UID`: to their system it looks as if its own root had made it. So Nix and nami treat it as any other store. Collecting garbage hides a program of the shared store from that user only, and frees nothing.
 
 Each channel of NixOS has a store, and namiOS too: each keeps its own list of what is in it, and is updated and pruned by itself. When `share` has made one, it turns the files that are also in the others into hard links (`hardlink`). So they take room once, on the disk and in memory, and stay until the last store that has them goes.
 

@@ -6,7 +6,10 @@
 |---|---|---|
 | `/home/NAME.home`, or `/home/.homes/NAME.homedir` | the closed home: an encrypted file, or a btrfs subvolume | not there |
 | `/home/NAME.host` | opens at login; `$HOME` on the host | not there |
-| `/home/NAME.host/sysroot` | your system, all its versions, with its `/etc` and `/var` | `/sysroot` |
+| `/home/NAME.host/systems/NUMBER` | each of your systems, and its name | not there |
+| `/home/NAME.host/system` | link to the one in use | not there |
+| `/home/NAME.host/system/sysroot` | that system, if it is a bootc image: all its versions, with its `/etc` and `/var` | `/sysroot` |
+| `/var/lib/desktop/names` | what your systems are called, for the login screen. Not encrypted | not there |
 | `/home/NAME` | link to `/home/NAME.host/home`: your real home | `/home/NAME`, `$HOME` |
 | `/etc/containers/systemd/users/desktop.container`, `/etc/desktop` | start your system; root's | not there, but for the program itself |
 

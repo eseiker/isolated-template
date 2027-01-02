@@ -1,8 +1,8 @@
 # Your own system per user, on a small bootc base
 
-The base image keeps the kernel, systemd, podman and a login screen. Each user has their whole system, desktop included, in their own home: a stock bootc image, such as Fedora Silverblue, installed there at the first login. It runs as a rootless container, by their own `systemd --user`, directly on the screen, and the real `bootc` in it updates it. Nobody builds an image for that.
+The base image keeps the kernel, systemd, podman and a login screen. Each user has their whole system, desktop included, in their own home: a stock bootc image, such as Fedora Silverblue, installed there at the first login, and as many more beside it as they like. It runs as a rootless container, by their own `systemd --user`, directly on the screen, and the real `bootc` in it updates it. Nobody builds an image for that.
 
-It is for a stock `fedora-bootc:45`. All that is added runs in containers, or is a file in `/etc`: the login screen (greetd, gtkgreet, cage), the unit that starts a user's system, the sound beside each desktop, cockpit, and on request GNOME's lock screen. Homes are those of systemd-homed. Nothing is added to `/usr`: no RPM, no layer. NixOS, namiOS and ordinary distributions, such as Debian or Arch Linux, work too, instead of a bootc image.
+It is for a stock `fedora-bootc:45`. All that is added runs in containers, or is a file in `/etc`: the login screen, the unit that starts a user's system, the sound beside each desktop, cockpit, and on request GNOME's lock screen. Homes are those of systemd-homed. Nothing is added to `/usr`: no RPM, no layer. NixOS, namiOS and ordinary distributions, such as Debian or Arch Linux, work too, instead of a bootc image.
 
 A NixOS can be the host too: [docs/NixOS-host.md](docs/NixOS-host.md).
 
@@ -19,8 +19,10 @@ Then restart.
 
 The first line puts the files of [`etc`](etc) into `/etc`, and one program, `/etc/desktop/desktop`. That does the rest, and says what it can do when you start it without a command. `setup` fetches the containers of the host:
 
-- the login screen, `localhost/greetd`: Fedora 45 with greetd, gtkgreet, cage, zenity and xdg-dbus-proxy, 1.1 GB. It is a part of the host in a container, not something kept apart: privileged, and it sees all processes and devices of the host, as greetd from an RPM would. The homes are not in it.
-- the sound, `/var/lib/desktop/sound`, 540 MB: [docs/sound.md](docs/sound.md).
+- `/var/lib/desktop/base`, Fedora 45 with the packages for three containers:
+  - the login screen: greetd, cage, a small program of this repository ([`greeter`](greeter)) and xdg-dbus-proxy. It is a part of the host in a container, not something kept apart: privileged, and it sees all processes and devices of the host, as greetd from an RPM would. The homes are not in it.
+  - the live system, for who has no system yet: GNOME with Firefox and the installer.
+  - the sound: [docs/sound.md](docs/sound.md).
 - cockpit, `localhost/cockpit`, 146 MB: http://127.0.0.1:9090, for this machine only.
 
 For who needs it: GNOME's [lock screen](docs/lock-screen.md), one store for all users of [NixOS](docs/NixOS.md) or [namiOS](docs/namiOS.md), displays on USB-C on [Macs](docs/macs.md), and [one Mesa for all](docs/mesa.md) on Macs with Aurora's kernel.
@@ -31,11 +33,11 @@ This is a template: make your own repository from it, and change it there. GitHu
 
 | | |
 |---|---|
-| [`etc/desktop/systems`](etc/desktop/systems) | what the first login offers |
 | [`etc/desktop/bus`](etc/desktop/bus) | what the desktops reach on the system bus of the host |
 | [`etc/containers/systemd`](etc/containers/systemd) | how the containers start |
 | [`containers`](containers) | what they are made from |
 | [`src`](src) | the program |
+| [`greeter`](greeter) | what the login screen shows |
 
 An update writes over the files in `/etc` that come from here. For a change on one host only, use drop-ins, such as `/etc/containers/systemd/greetd.container.d/mine.conf`.
 
@@ -45,27 +47,42 @@ An update writes over the files in `/etc` that come from here. For a change on o
 
 That is an encrypted home, which shares the free space of the disk with the others. It needs systemd 262.3: [docs/homes.md](docs/homes.md). To let them become root of the host: `sudo homectl update NAME --member-of=wheel`.
 
-Then they log in on the login screen. The first login asks which system they want, and installs it into the home. In the test, with a fast network, that took about a minute; Silverblue took 5.8 GB and Fedora Sway Atomic 5.2 GB. Leave room for two versions, and for Flatpaks.
+Then they log in on the login screen. The first login leads to a live system, as from a USB drive, which installs one into the home. In the test, with a fast network, that took about a minute; Silverblue took 5.8 GB and Fedora Sway Atomic 5.2 GB. Leave room for two versions, and for Flatpaks.
 
-## Another system
+## More systems
 
-On the login screen, choose `desktop choose` instead of `desktop login`, then log in as usual. The question comes back, with the systems that you have:
+On the login screen you choose your name first. Below the password is the system that you used last; you can take another one there, or "Manage systems". After the password that lists what you have:
 
-- Choose one that you do not have, and it is installed beside the one in use, and starts. Your files are the same in all of them. `/etc`, `/var` and the programs belong to each.
-- Choose one that you have, and it starts, as you left it, without a download. Later logins start it too.
-- "Delete" removes one, for good, with its `/etc` and `/var`.
+- "Install another system" starts the live system again.
+- One that you have can be started, renamed or deleted, with its `/etc` and `/var`.
 
-There is one of each kind: a bootc image, an ordinary distribution, NixOS, namiOS. From one bootc image to another, use `sudo bootc switch` in the desktop, or delete the one you have first. Each takes 5 to 8 GB. This works too when your system no longer starts.
+The live system is GNOME, with Firefox, a terminal, the settings for Wi-Fi, and the installer. The installer takes the address of a container image, with bootc or without, or of a live ISO, or an ISO that you have downloaded or that is on a USB drive. You give the system a name, which is then on the login screen, for everybody to read. Meanwhile you can use the rest. You can have one image twice.
 
-## Another image
+Of your files the live system sees only `Downloads`, and it forgets everything else when it ends. It runs as you in a container without root. On the host it can look for images and ISOs, install one and start it, and nothing else.
 
-The question also takes the name of any other image. A bootc image must have a desktop. To that of an ordinary distribution add the packages of one, as in `docker.io/library/debian:trixie task-gnome-desktop`: [docs/distributions.md](docs/distributions.md). It starts the first session in the image's `/usr/share/wayland-sessions`, GNOME's classic one left out. For another one, write your own `session.service`, after the example of `/etc/desktop/session.service` on the host, into `~/.config/systemd/user` in your desktop.
+Your files are the same in all of them, settings in `~/.config` too. `/etc`, `/var` and the programs belong to each. Only one runs at a time. Each takes 5 to 8 GB. Without any system left, your files are still there, and the next login asks again.
 
-A new kind of image needs an administrator once, on the host:
+On the login screen you cannot type Hangul or the like. In a terminal of your desktop you can:
+
+    ssh -t localhost /etc/desktop/desktop systems
+    ssh -t localhost /etc/desktop/desktop rename NUMBER NAME
+
+How the login screen looks, and how to change that: [docs/login-screen.md](docs/login-screen.md).
+
+## What you can install
+
+- A bootc image with a desktop, such as `quay.io/fedora-ostree-desktops/silverblue:45`, or your own.
+- An ordinary distribution, such as `debian:trixie`, or a live ISO: [docs/distributions.md](docs/distributions.md).
+- `nixos gnome`, or `kde`, `cosmic` or `sway`: [docs/NixOS.md](docs/NixOS.md).
+- `namios`: [docs/namiOS.md](docs/namiOS.md).
+
+Without a registry in front of an image it looks on docker.io and quay.io. It starts the first session in the image's `/usr/share/wayland-sessions`, GNOME's classic one left out. For another one, write your own `session.service`, after the example of `/etc/desktop/session.service` on the host, into `~/.config/systemd/user` in your desktop.
+
+A new kind of bootc image may need an administrator once, on the host:
 
     sudo /etc/desktop/desktop labels IMAGE
 
-An image can have files with SELinux labels that the host's policy does not know, and only real root may write those. This adds their names to the policy, for files only. The images that the first login offers have theirs already; CentOS's bootc image has 19 more. If it is missing, the install or the update stops with "Invalid argument".
+An image can have files with SELinux labels that the host's policy does not know, and only real root may write those. This adds their names to the policy, for files only. Those of Fedora, Universal Blue, AlmaLinux and CentOS are known already. If it is missing, the install or the update stops with "Invalid argument".
 
 ## Update the host
 
