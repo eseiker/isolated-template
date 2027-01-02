@@ -5,7 +5,7 @@ DefaultDependencies=false
 
 [Container]
 # / of your system. Homes are nosuid; the sudo of NixOS is in its /run, which is not
-Rootfs=%h/nixos/root
+Rootfs=%h/system/nixos/root
 ContainerName=desktop
 # Its own systemd as PID 1, which nixos-rebuild talks to. In there: /etc/nixos/desktop.nix
 Exec=/nix/var/nix/profiles/system/init
@@ -15,6 +15,8 @@ AddCapability=all
 Environment=container=podman
 # An overlay for the store, on top of the one that the host shares, if it does
 PodmanArgs=$STORE --systemd=always --cgroupns=private --passwd=false --no-hosts --no-hostname
+# For everybody, whatever mode the one of the image has: GNOME does not start without
+Tmpfs=/tmp:notmpcopyup,mode=1777
 DNS=none
 ShmSize=0
 StopTimeout=100
@@ -24,7 +26,10 @@ UserNS=keep-id:size=65534
 Volume=%h/home:/home/%u
 Volume=/etc/machine-id:/etc/machine-id:ro
 # Podman would put this into memory, and forget it with the container
-Volume=%h/nixos/journal:/var/log/journal
+Volume=%h/system/nixos/journal:/var/log/journal
+
+# It starts your session
+Volume=/etc/desktop/desktop:/run/desktop-program:ro
 
 # The screen, input and network
 SecurityLabelType=desktop_t

@@ -9,6 +9,7 @@ let
     pathsToLink = [ "/lib" ];
     paths = map lib.getLib (with pkgs; [ stdenv.cc.cc elfutils expat libdrm libffi libgbm ncurses udev wayland xz zlib zstd xorg.libX11 xorg.libXext xorg.libxcb ]);
   };
+  sessions = toString (map (package: "${package}/share/wayland-sessions") config.services.displayManager.sessionPackages);
   off = { unitConfig.ConditionVirtualization = "!container"; };
 in
 {
@@ -21,7 +22,7 @@ in
   security.sudo.wheelNeedsPassword = false;
 
   # The network is the host's
-  networking = { useDHCP = false; firewall.enable = false; resolvconf.enable = false; };
+  networking = { useDHCP = false; firewall.enable = false; resolvconf.enable = false; networkmanager.enable = false; };
   environment.etc."resolv.conf".source = "${host}/systemd/resolve/stub-resolv.conf";
 
   # Your systemd --user and all in it take the login, the screen and the passwords from the host. The rest of the system has a bus and logins of its own
@@ -43,14 +44,17 @@ in
     };
   } // mask [ "console-getty" "systemd-machine-id-commit" "systemd-homed" "systemd-homed-activate" "systemd-homed-firstboot" ];
 
-  # The desktop. When it ends, your systemd --user does
+  # The desktop: the first session that your configuration has for login screens. When it ends, your systemd --user does
   systemd.user.services.session = {
     wantedBy = [ "default.target" ];
     restartIfChanged = false;
     unitConfig = { ConditionUser = "NAME"; SuccessAction = "exit"; FailureAction = "exit"; };
     environment.LIBSEAT_BACKEND = "logind"; # the one of the host. Without it an error there would be hidden behind another try, which cannot work in here
-    serviceConfig = { EnvironmentFile = "${host}/login/env"; ExecStart = "${pkgs.runtimeShell} -lc 'exec sway'"; };
+    serviceConfig = { EnvironmentFile = "${host}/login/env"; ExecStart = "${pkgs.runtimeShell} -lc 'exec /run/desktop-program session ${sessions}'"; };
   };
+
+  # The drivers of the screen, which the modules of GNOME and KDE leave to those of a login screen
+  hardware.graphics.enable = true;
 
   # The sound too is the host's: of PipeWire, only what programs need to reach it
   services.pipewire = { enable = true; alsa.enable = true; pulse.enable = true; };

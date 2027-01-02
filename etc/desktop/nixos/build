@@ -1,30 +1,38 @@
-# In a container with Nix: builds the NixOS of user $1 with the ID $2 as the system profile. /b is /etc/desktop/nixos. $3:
-#   new       in the image of Nix, whose own programs then go. $4 is "nixos", or a channel
+# In a container with Nix: builds the NixOS of user $1 with the ID $2 and the desktop $3 as the system profile. /b is /etc/desktop/nixos. $4:
+#   new       in the image of Nix, whose own programs then go. $5 is "nixos", or a channel
 #   copy      in a copy of a shared one: with its programs and its channel, nothing new
 #   update    in the next shared one, from the channel as it is now
 #   prune     the same, and then only what it needs stays
 set -eu
+case $3 in
+    gnome) option="services.desktopManager.gnome.enable = true;" ;;
+    kde) option="services.desktopManager.plasma6.enable = true;" ;;
+    cosmic) option="services.desktopManager.cosmic.enable = true;" ;;
+    minimal) option="environment.systemPackages = with pkgs; [ cage foot ]; # without a desktop, this terminal is there" ;;
+    *) option="programs.$3.enable = true;" ;;
+esac
 p=/nix/var/nix/profiles
 export HOME=/root
 
-if [ $3 = new ]; then
+if [ $4 = new ]; then
     nix-channel --remove nixpkgs
-    [ $4 != nixos ] && channel=$4 || channel=nixos-26.11
+    [ $5 != nixos ] && channel=$5 || channel=nixos-26.11
     nix-channel --add https://channels.nixos.org/$channel nixos
 else
     export PATH=$p/system/sw/bin NIX_SSL_CERT_FILE=$p/system/etc/ssl/certs/ca-bundle.crt NIX_CONFIG="sandbox = false"
 fi
-[ $3 = copy ] || nix-channel --update
+[ $4 = copy ] || nix-channel --update
 
-cp /b/configuration.nix /etc/nixos/
-desktop=$(cat /b/desktop.nix) # the image has no sed
+configuration=$(cat /b/configuration.nix) # the image has no sed
+echo "${configuration//DESKTOP/$option}" > /etc/nixos/configuration.nix
+desktop=$(cat /b/desktop.nix)
 desktop=${desktop//NAME/$1}
 echo "${desktop//UID/$2}" > /etc/nixos/desktop.nix
 export NIX_PATH=nixpkgs=$p/per-user/root/channels/nixos:nixos-config=/etc/nixos/configuration.nix
 nix-env -p $p/system -f '<nixpkgs/nixos>' -A system --set
 
-[ $3 != copy ] || nix-env -p $p/system --delete-generations old
-if [ $3 = new ] || [ $3 = prune ]; then
+[ $4 != copy ] || nix-env -p $p/system --delete-generations old
+if [ $4 = new ] || [ $4 = prune ]; then
     rm -f $p/default* $p/per-user/root/profile*
     $p/system/sw/bin/nix-collect-garbage -d > /dev/null 2>&1
 fi

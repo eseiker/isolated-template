@@ -1,6 +1,6 @@
-//! NixOS as a user's system: into ~/nixos, as the user, on the host. Later: nixos-rebuild, in the desktop.
+//! NixOS as a user's system: into `nixos` of its place, as the user, on the host. Later: nixos-rebuild, in the desktop.
 //!   root: / of the system    journal: its log    and for a shared store: share.rs
-//! The system never sees ~/nixos itself, only what is in it. So no link made in there can change what the host mounts.
+//! The system never sees that directory itself, only what is in it. So no link made in there can change what the host mounts.
 use crate::nix::{self, Names, Nix};
 use crate::share::{self, Shared};
 use crate::util::{OWN_IDS, command, container, home, output, podman, run, user, write};
@@ -16,17 +16,17 @@ const FILES: &str = "--volume=/etc/desktop/nixos:/b:ro";
 
 pub static STORE: Nix = Nix { store: "nix/store", make: share, needed, learn };
 
-/// `image`: "nixos", or "nixos-unstable" for that channel, or another one
-pub fn install(image: &str) -> Result<()> {
-    let (nixos, new) = (home()?.join("nixos"), home()?.join("nixos.new"));
+/// `image`: "nixos", or "nixos-unstable" for that channel, or another one, and a desktop that etc/desktop/nixos/build knows
+pub fn install(image: &str, at: &Path) -> Result<()> {
+    let (nixos, new) = (at.join("nixos"), at.join("nixos.new"));
     let root = new.join("root");
-    run(podman(["unshare", "rm", "-rf"]).arg(&new))?;
     fs::create_dir_all(new.join("journal"))?;
     fs::create_dir(&root)?;
     // 1 in "podman unshare" is root of the system
     run(podman(["unshare", "chown", "1:1"]).arg(&root).arg(new.join("journal")))?;
     let (user, uid) = (user()?, getuid().to_string());
-    if let Some(shared) = Shared::now(image) {
+    let (channel, desktop) = image.split_once(' ').unwrap_or((image, "sway"));
+    if let Some(shared) = Shared::now(channel) {
         // All but the store
         share::install(&shared, &new)?;
         nix::install(&new)?;
@@ -34,9 +34,9 @@ pub fn install(image: &str) -> Result<()> {
         run(nix::copy(&root).args(["bin", "etc", "root", "tmp"].map(|d| from.join(d))))?;
         run(nix::owner().args(["mkdir", "-p"]).arg(root.join("nix/store")))?;
         run(nix::copy(&root.join("nix")).arg(from.join("nix/var")))?;
-        run(inside(&new, Some(&shared))?.args(["/bin/sh", "/b/build", &user, &uid, "copy"]))?;
+        run(inside(&new, Some(&shared))?.args(["/bin/sh", "/b/build", &user, &uid, desktop, "copy"]))?;
     } else {
-        download(image, &root, &OWN_IDS, &user, &uid)?;
+        download(channel, &root, &OWN_IDS, &user, &uid, desktop)?;
     }
     Ok(fs::rename(new, nixos)?)
 }
@@ -50,12 +50,15 @@ fn inside(nixos: &Path, shared: Option<&Shared>) -> Result<Command> {
 }
 
 /// All of it, with Nix from its own image.
-fn download(image: &str, root: &Path, ids: &[&str], user: &str, uid: &str) -> Result<()> {
+fn download(channel: &str, root: &Path, ids: &[&str], user: &str, uid: &str, desktop: &str) -> Result<()> {
     let root = root.display();
     let copy = "mkdir -p /mnt/etc/nixos /mnt/root; cp -a /nix /mnt/";
     run(container().args(ids).args([&format!("--volume={root}:/mnt"), IMAGE, "sh", "-euc", copy]))?;
     let volumes = ["nix:/nix", "etc/nixos:/etc/nixos", "root:/root"].map(|v| format!("--volume={root}/{v}"));
-    run(container().args(ids).args(volumes).args([FILES, IMAGE, "sh", "/b/build", user, uid, "new", image]))?;
+    run(container()
+        .args(ids)
+        .args(volumes)
+        .args([FILES, IMAGE, "sh", "/b/build", user, uid, desktop, "new", channel]))?;
     run(podman(["rmi", IMAGE]))
 }
 
@@ -69,9 +72,9 @@ fn share(name: &str, new: &Path, old: Option<&Path>, prune: bool) -> Result<bool
         run(command("cp", ["-al"]).arg(old.join("nix/store")).arg(new.join("nix")))?;
         run(command("cp", ["-a"]).arg(old.join("nix/var")).arg(new.join("nix")))?;
         run(command("cp", ["-a", "-t"]).arg(new).args(["bin", "etc", "root", "tmp"].map(|d| old.join(d))))?;
-        shell(&["/b/build", "user", "1000", if prune { "prune" } else { "update" }])?;
+        shell(&["/b/build", "user", "1000", "sway", if prune { "prune" } else { "update" }])?;
     } else {
-        download(name, new, &share::IDS, "user", "1000")?;
+        download(name, new, &share::IDS, "user", "1000", "sway")?;
         // What Nix needs to build in there: a shell, and its users
         fs::create_dir(new.join("bin"))?;
         fs::create_dir(new.join("tmp"))?;

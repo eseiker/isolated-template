@@ -5,8 +5,8 @@ DefaultDependencies=false
 
 [Container]
 # / of your system, and its /usr: an overlay, because homes are nosuid and sudo is not to be
-Rootfs=%h/linux/root
-Volume=%h/linux/empty:/usr:O,upperdir=%h/linux/usr,workdir=%h/linux/work
+Rootfs=%h/system/linux/root
+Volume=%h/system/linux/empty:/usr:O,upperdir=%h/system/linux/usr,workdir=%h/system/linux/work
 ContainerName=desktop
 # It becomes the systemd of your system, or does without, if that has none
 Exec=/run/desktop-program boot %u %U %G
@@ -21,6 +21,8 @@ AddCapability=all
 Environment=container=podman
 # You are the same in there as outside
 PodmanArgs=$IDS --systemd=always --cgroupns=private --passwd=false --no-hosts --no-hostname
+# For everybody, whatever mode the one of the image has: GNOME does not start without
+Tmpfs=/tmp:notmpcopyup,mode=1777
 DNS=none
 ShmSize=0
 StopTimeout=100
@@ -28,7 +30,7 @@ StopTimeout=100
 Volume=%h/home:/home/%u
 Volume=/etc/machine-id:/etc/machine-id:ro
 # Podman would put this into memory, and forget it with the container
-Volume=%h/linux/journal:/var/log/journal
+Volume=%h/system/linux/journal:/var/log/journal
 
 # The screen, input and network
 SecurityLabelType=desktop_t

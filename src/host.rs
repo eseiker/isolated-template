@@ -1,15 +1,16 @@
 //! On the host, as root: its containers and files, and its users.
+use crate::start::NAMES;
 use crate::util::{command, output, podman, read, run, write};
 use anyhow::{Context, Result, bail};
 use std::fs::{self, File};
-use std::os::unix::fs::{PermissionsExt, symlink};
+use std::os::unix::fs::{PermissionsExt, chown, symlink};
 use std::path::Path;
 
 /// Where the containers come from, a repository of images. The build of the host's image writes it.
 const FROM: &str = "/etc/desktop/from";
 const STATE: &str = "/var/lib/desktop";
-/// Images that the desktops use as a directory of STATE.
-const DIRECTORIES: [&str; 2] = ["sound", "mesa"];
+/// Images that are used as a directory of STATE, and not kept beside it. NAME.digest: which one it is, and NAME.new
+const DIRECTORIES: [&str; 2] = ["base", "mesa"];
 /// Names for the SELinux policy, and what tells it that this program is one.
 const POLICY: &str = "/etc/desktop/desktop.cil";
 const PROGRAM_LABEL: &str = "(filecon \"/etc/desktop/desktop\" file (system_u object_r bin_t ((s0) (s0))))\n";
@@ -50,23 +51,22 @@ pub fn update(names: &[&str]) -> Result<()> {
             fairydust()?;
             continue;
         }
-        let new = pull(name)?;
-        match name {
-            "host" if new => files()?,
-            "sound" | "mesa" if new || is_empty(name) => unpack(name)?,
-            _ => {}
+        if DIRECTORIES.contains(&name) {
+            directory(name)?;
+        } else if pull(name)? && name == "host" {
+            files()?;
         }
     }
     run(podman(["image", "prune", "--force", "--filter=label=desktop"]))
 }
 
 fn everything() -> Result<Vec<&'static str>> {
-    let mut names = vec!["host", "greetd", "sound", "cockpit"];
+    let mut names = vec!["host", "base", "cockpit"];
     if exists("gdm")? {
         names.push("gdm");
     }
     // Only Aurora's Mesa knows the GPU driver of Aurora's kernel. Before that runs, and for others: `update mesa`
-    if exists("mesa")? || read("/proc/sys/kernel/osrelease")?.contains("aurora") {
+    if !is_empty("mesa") || read("/proc/sys/kernel/osrelease")?.contains("aurora") {
         names.push("mesa");
     }
     // Only a Mac with psboot's device trees has a port for it
@@ -144,13 +144,26 @@ fn is_empty(name: &str) -> bool {
 }
 
 /// An image as a directory that all users can read. `switch` puts it in place.
-fn unpack(name: &str) -> Result<()> {
+fn directory(name: &str) -> Result<()> {
+    let from = format!("{}:{name}", read(FROM)?.trim());
+    let digest = format!("{STATE}/{name}.digest");
+    let new = output(command("skopeo", ["inspect", "--format={{.Digest}}", &format!("docker://{from}")]))?;
+    if !is_empty(name) && read(&digest).is_ok_and(|had| had == new) {
+        return Ok(());
+    }
+    run(podman(["pull", "--quiet", &from]))?;
+    unpack(name, &from)?;
+    run(podman(["rmi", &from]))?;
+    write(digest, new)
+}
+
+fn unpack(name: &str, image: &str) -> Result<()> {
     let part = format!("{STATE}/{name}.part");
     let archive = format!("{STATE}/{name}.tar");
     let _ = fs::remove_dir_all(&part);
     fs::create_dir(&part)?;
     // An image of files only has no command, and podman asks for one
-    let container = output(podman(["create", &format!("localhost/{name}"), "none"]))?;
+    let container = output(podman(["create", image, "none"]))?;
     let exported = run(podman(["export", "--output", &archive, &container]));
     run(podman(["rm", &container]))?;
     exported?;
@@ -178,7 +191,7 @@ pub fn switch() -> Result<()> {
 
 /// After an update that went wrong.
 pub fn back() -> Result<()> {
-    for name in ["host", "greetd", "cockpit", "gdm"] {
+    for name in ["host", "cockpit", "gdm"] {
         if exists(&format!("{name}:before"))? {
             run(podman(["tag", &format!("localhost/{name}:before"), &format!("localhost/{name}:latest")]))?;
             if name == "host" {
@@ -190,6 +203,7 @@ pub fn back() -> Result<()> {
         let [new, old] = [".new", ".old"].map(|end| format!("{STATE}/{name}{end}"));
         let _ = fs::remove_dir_all(&new);
         if Path::new(&old).exists() {
+            let _ = fs::remove_file(format!("{STATE}/{name}.digest"));
             fs::rename(old, new)?;
         }
     }
@@ -244,7 +258,12 @@ pub fn user(name: &str, options: &[&str]) -> Result<()> {
             write(file, text)?;
         }
     }
-    Ok(())
+    // For the login screen: the names of their systems
+    let id = output(command("id", ["-u", name]))?;
+    let names = Path::new(NAMES).join(&id);
+    let _ = fs::remove_dir_all(&names); // of somebody who had the ID before
+    fs::create_dir_all(&names)?;
+    Ok(chown(names, Some(id.parse()?), None)?)
 }
 
 /// The next free block of subordinate IDs, unless the user has one.

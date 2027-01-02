@@ -17,7 +17,7 @@ use std::{env, fs, process, thread};
 const PROGRAM: &str = "/run/desktop-program";
 const MESA: &str = "/run/mesa";
 /// Units of an ordinary distribution for what the host does.
-const HOSTS: [&str; 25] = [
+const HOSTS: [&str; 26] = [
     "systemd-homed.service",
     "systemd-homed-activate.service",
     "systemd-homed-firstboot.service",
@@ -43,6 +43,8 @@ const HOSTS: [&str; 25] = [
     "avahi-daemon.service",
     "console-getty.service",
     "systemd-machine-id-commit.service",
+    // ostree, which flatpak brings, makes it from the kernel arguments of a bootc host: an empty /var over that of the system
+    "var.mount",
 ];
 
 /// As root of the container, with the name and the IDs of the user.
@@ -267,6 +269,11 @@ pub fn manager() -> Result<()> {
     let units = runtime()?.join("systemd/user");
     fs::create_dir_all(&units)?;
     fs::copy("/run/session.service", units.join("session.service"))?;
+    // From its cgroup, GNOME Shell takes itself for a part of the host's unit, without a systemd, and starts an ibus-daemon.
+    // With the unit's as a second one, keys get lost
+    let masked = units.with_file_name("user.control");
+    fs::create_dir_all(&masked)?;
+    let _ = symlink("/dev/null", masked.join("org.freedesktop.IBus.session.GNOME.service"));
     // In a cgroup of its own, or programs do not find the login session: polkit's password dialog, for one
     let own = read("/proc/self/cgroup")?;
     let own = own.trim().rsplit(':').next().context("no cgroup")?;
@@ -277,11 +284,18 @@ pub fn manager() -> Result<()> {
     Err(command("/usr/lib/systemd/systemd", args).exec().into())
 }
 
-/// Becomes the session that the image brings for login screens.
-pub fn session() -> Result<()> {
-    let mut files: Vec<_> = fs::read_dir("/usr/share/wayland-sessions")?.filter_map(|f| Some(f.ok()?.path())).collect();
+/// Becomes the session that the system brings for login screens, or without one a terminal: a desktop that is installed later is
+/// taken at the next login. `places`: where such sessions are, if not in the usual place
+pub fn session(places: &[&str]) -> Result<()> {
+    let places = if places.is_empty() { &["/usr/share/wayland-sessions"] } else { places };
+    let files = places.iter().filter_map(|place| fs::read_dir(place).ok()).flatten();
+    let mut files: Vec<_> = files.filter_map(|f| Some(f.ok()?.path())).collect();
     files.retain(|f| f.extension().is_some_and(|e| e == "desktop") && !f.to_string_lossy().contains("classic"));
-    let text = read(files.iter().min().context("this image has no desktop for Wayland")?)?;
+    // labwc is what others, such as Xfce, run on: only on its own if nothing else is there
+    let Some(file) = files.iter().min_by_key(|file| (file.ends_with("labwc.desktop"), *file)) else {
+        return Err(command("cage", ["-s", "--", "foot"]).exec()).context("no desktop for Wayland, nor cage and foot");
+    };
+    let text = read(file)?;
     let value = |key: &str| text.lines().find_map(|line| line.strip_prefix(key)?.strip_prefix('='));
     let names = value("DesktopNames").unwrap_or_default();
     // SAFETY: there is one thread

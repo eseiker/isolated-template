@@ -26,6 +26,8 @@ StopSignal=SIGTERM
 StopTimeout=100
 CgroupsMode=disabled
 PodmanArgs=--systemd=always --cgroupns=host --unsetenv=container
+# For everybody, whatever mode the one of the image has: GNOME does not start without
+Tmpfs=/tmp:notmpcopyup,mode=1777
 
 # You, without the ID 65534: udev's news of plugged-in devices would come from "nobody", and be ignored
 UserNS=keep-id:size=65534

@@ -1,0 +1,61 @@
+# The system of who has none yet, or wants one more: GNOME as from a live USB drive, with a browser and the installer.
+# It sees the directory for downloads, and no other file of yours. What it may ask of the host: `HOST` in src/login.rs
+[Quadlet]
+# Do not wait for the network
+DefaultDependencies=false
+
+[Container]
+Rootfs=/var/lib/desktop/base:O
+ContainerName=live
+# As in desktop.container, but without a root
+Volume=/usr/libexec/podman/catatonit:/run/init:ro
+Volume=/etc/desktop/desktop:/run/desktop-program:ro
+Volume=/etc/desktop/desktop:/etc/desktop/desktop:ro
+Volume=/etc/desktop/session.service:/run/session.service:ro
+Exec=/run/init -- /run/desktop-program manager
+CgroupsMode=disabled
+PodmanArgs=--systemd=always --cgroupns=host --unsetenv=container
+Tmpfs=/run/systemd/system
+UserNS=keep-id:size=65534
+User=%U:%G
+NoNewPrivileges=true
+PodmanArgs=--passwd=false --no-hosts --no-hostname
+DNS=none
+Volume=%t/live/passwd:/etc/passwd:ro
+Volume=%t/live/group:/etc/group:ro
+ShmSize=1g
+# In there nobody can make directories: it is root's of the host
+Tmpfs=/run:notmpcopyup
+Tmpfs=/tmp:notmpcopyup,mode=1777
+Tmpfs=/var/log/journal:notmpcopyup
+Tmpfs=/home:notmpcopyup
+Tmpfs=/home/%u:mode=1777
+Environment=HOME=/home/%u
+WorkingDir=/home/%u
+Volume=%h/home/Downloads:/home/%u/Downloads
+
+# The screen, input and network
+SecurityLabelType=desktop_t
+SecurityLabelLevel=s0
+Unmask=/proc/*
+Network=host
+AddDevice=-/dev/dri
+Volume=/var/lib/desktop/mesa:/run/mesa:ro
+Volume=/dev/input:/dev/input
+Volume=/run/udev:/run/udev:ro
+PodmanArgs=--env=XDG_SE*
+Volume=%t/desktop-bus/socket:/run/dbus/system_bus_socket
+Volume=/run/systemd/seats:/run/systemd/seats:ro
+Volume=/run/systemd/sessions:/run/systemd/sessions:ro
+Volume=/run/systemd/users:/run/systemd/users:ro
+Volume=/run/systemd/resolve:/run/systemd/resolve:ro
+Volume=/run/systemd/journal:/run/systemd/journal:ro
+Volume=/run/polkit:/run/polkit:ro
+Volume=/etc/machine-id:/etc/machine-id:ro
+# With the socket to the login screen
+Environment=XDG_RUNTIME_DIR=/run/user/%U
+Volume=%t/live:/run/user/%U
+
+[Service]
+DelegateSubgroup=init.scope
+ExecStartPre=/etc/desktop/desktop downloads

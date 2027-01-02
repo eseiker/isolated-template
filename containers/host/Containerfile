@@ -2,4 +2,4 @@
 FROM scratch
 # Not in /etc: podman puts files of its own there
 COPY etc /files
-ENTRYPOINT ["/files/desktop/desktop", "files"]
+ENTRYPOINT ["/files/desktop/desktop", "copy"]

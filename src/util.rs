@@ -2,8 +2,8 @@ use anyhow::{Context, Result, bail};
 use std::borrow::BorrowMut;
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
-use std::process::Command;
-use std::{env, fs};
+use std::process::{Command, Stdio};
+use std::{env, fs, io::Write};
 
 /// Runs a command to its end, and fails if it does.
 pub fn run(mut command: impl BorrowMut<Command>) -> Result<()> {
@@ -29,6 +29,21 @@ pub fn output(mut command: impl BorrowMut<Command>) -> Result<String> {
         bail!("{:?}: {}", command.get_program(), String::from_utf8_lossy(&output.stderr).trim());
     }
     Ok(String::from_utf8(output.stdout)?.trim().to_owned())
+}
+
+/// A question over the whole screen: list, entry, confirm, say or progress.
+pub fn question(kind: &str, text: &str) -> Command {
+    command("desktop-greeter", [kind, text])
+}
+
+/// What the user chose or wrote, unless they cancelled. The rows of a list: the answer, the name, and what it says below, with tabs.
+pub fn answer(dialog: &mut Command, rows: &str) -> Result<Option<String>> {
+    let mut dialog = dialog.stdin(Stdio::piped()).stdout(Stdio::piped()).spawn()?;
+    // It may have ended already
+    let _ = dialog.stdin.take().context("no stdin")?.write_all(rows.as_bytes());
+    let result = dialog.wait_with_output()?;
+    let text = String::from_utf8(result.stdout)?.trim().to_owned();
+    Ok((result.status.success() && !text.is_empty()).then_some(text))
 }
 
 pub fn read(path: impl AsRef<Path>) -> Result<String> {
