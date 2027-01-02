@@ -9,10 +9,10 @@ Conflicts=getty@tty1.service
 DefaultDependencies=false
 
 [Container]
-Image=localhost/greetd
+Rootfs=/var/lib/desktop/base:O
 ContainerName=greetd
 Exec=greetd
-# For logind: gtkgreet does not say what kind of session it starts, and GNOME refuses a "tty"
+# For logind: greetd does not say what kind of session it starts, and GNOME refuses a "tty"
 Environment=XDG_SESSION_TYPE=wayland
 
 # logind makes a session of the host out of its processes
@@ -22,6 +22,8 @@ Network=host
 Volume=/dev:/dev:rslave
 Volume=/run/user:/run/user:rslave
 Volume=/run/udev:/run/udev:ro
+# The names of the systems
+Volume=/var/lib/desktop/names:/var/lib/desktop/names:ro
 # One Mesa for all systems, where the machine needs it
 Volume=/var/lib/desktop/mesa:/run/mesa:ro
 # The host's logind, homed and journal

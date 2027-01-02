@@ -12,6 +12,9 @@ echo "$1" > "$files/etc/desktop/from"
 chmod -R u=rwX,go=rX "$files/etc"
 podman build --label=desktop=yes -t "$1:host-$(uname -m)" -f containers/host/Containerfile "$files"
 
-for name in greetd sound cockpit gdm mesa; do
-    podman build --label=desktop=yes --pull=newer -t "$1:$name-$(uname -m)" "containers/$name"
+for name in base cockpit gdm mesa; do
+    # The program of the login screen has its source at the top
+    context=containers/$name
+    [ "$name" != base ] || context=.
+    podman build --label=desktop=yes --pull=newer -t "$1:$name-$(uname -m)" -f "containers/$name/Containerfile" "$context"
 done

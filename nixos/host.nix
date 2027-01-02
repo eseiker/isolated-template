@@ -2,6 +2,20 @@
 { config, lib, options, pkgs, ... }:
 let
   program = pkgs.callPackage ./desktop.nix { };
+  greeter = pkgs.callPackage ./greeter.nix { };
+  base = pkgs.callPackage ./base.nix { inherit program greeter; };
+  # For the two containers that have the files of `base`. /etc/set-environment: where NixOS has its programs
+  nixos = exec: {
+    text = ''
+      [Container]
+      Rootfs=${base.root}:O
+      Volume=/nix/store:/nix/store:ro
+      Volume=${base.top}:/run/current-system:ro
+      Volume=/run/opengl-driver:/run/opengl-driver:ro
+      Environment=USER=%u
+      ${exec}
+    '';
+  };
   # One file each, so that /etc/desktop stays a directory for more
   from = directory: names: lib.genAttrs (map (name: "${directory}/${name}") names) (name: { source = ../etc + "/${name}"; });
 in
@@ -31,7 +45,7 @@ in
 
   # The systems in them
   virtualisation.podman.enable = true;
-  environment.systemPackages = with pkgs; [ program bootc ostree util-linux cage zenity xdg-dbus-proxy ];
+  environment.systemPackages = with pkgs; [ program bootc ostree skopeo util-linux cage greeter wlr-randr xdg-dbus-proxy ];
   environment.etc = {
     "desktop/desktop" = {
       source = lib.getExe program;
@@ -40,10 +54,14 @@ in
     "systemd/user-generators/podman-user-generator".source =
       "${config.virtualisation.podman.package}/lib/systemd/user-generators/podman-user-generator";
     "desktop/from".text = "ghcr.io/eseiker/isolated-template";
-    "greetd/environments".text = "desktop login\ndesktop choose\n";
   }
-  // from "desktop" [ "bus" "linux" "namios" "nixos" "session.service" "systems" ]
-  // from "containers/systemd/users" [ "desktop.container" "linux.container" "namios.container" "nixos.container" "sound.container" ];
+  // from "desktop" [ "bus" "greeter.css" "greeter.ui" "linux" "namios" "nixos" "session.service" ]
+  // from "containers/systemd/users" [ "desktop.container" "linux.container" "live.container" "namios.container" "nixos.container" "sound.container" ]
+  // {
+    "containers/systemd/users/live.container.d/nixos.conf" =
+      nixos "Exec=/run/init -- /bin/sh -c '. /etc/set-environment; exec /run/desktop-program manager'";
+    "containers/systemd/users/sound.container.d/nixos.conf" = nixos "Environment=PATH=/run/current-system/sw/bin";
+  };
   systemd.tmpfiles.rules = [
     # A new home starts with what is in here
     "d /etc/skel 0755"
@@ -51,6 +69,7 @@ in
     "d /run/gdm/dbus 0711"
     "d /var/lib/desktop 0755"
     "d /var/lib/desktop/mesa 0755"
+    "d /var/lib/desktop/names 0755"
     # Where Fedora has it: the small init of the users' containers
     "L+ /usr/libexec/podman/catatonit - - - - ${pkgs.catatonit}/bin/catatonit"
   ];
@@ -58,27 +77,12 @@ in
   # The login screen
   services.greetd = {
     enable = true;
-    settings.default_session.command = "${lib.getExe pkgs.cage} -s -- ${lib.getExe pkgs.gtkgreet}";
+    settings.default_session.command = "${lib.getExe pkgs.cage} -s -- desktop screen desktop-greeter login";
   };
-  # For logind: gtkgreet does not say what kind of session it starts, and GNOME refuses a "tty"
+  # For logind: greetd does not say what kind of session it starts, and GNOME refuses a "tty"
   systemd.services.greetd = {
     environment.XDG_SESSION_TYPE = "wayland";
     serviceConfig.ExecStartPre = "/etc/desktop/desktop switch";
-  };
-
-  # PipeWire for the desktops. A new one starts with the next restart
-  systemd.services.desktop-update = {
-    wants = [ "network-online.target" ];
-    after = [ "network-online.target" ];
-    path = [ config.virtualisation.podman.package pkgs.gnutar ];
-    startAt = "weekly";
-    wantedBy = [ "multi-user.target" ];
-    serviceConfig = {
-      Type = "oneshot";
-      ExecStart = "/etc/desktop/desktop update sound";
-      Restart = "on-failure";
-      RestartSec = "10min";
-    };
   };
 
   # NixOS writes these files anew at each switch, without the users of homed
@@ -103,4 +107,6 @@ in
   systemd.defaultUnit = lib.mkDefault "graphical.target";
   hardware.graphics.enable = true;
   fonts.enableDefaultPackages = lib.mkDefault true;
+  # For the names of the systems
+  fonts.packages = [ pkgs.noto-fonts-cjk-sans ];
 }

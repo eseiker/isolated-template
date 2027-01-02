@@ -1,7 +1,7 @@
-//! A bootc image as a user's system: into ~/sysroot, as the user, on the host. Later: bootc, in the desktop.
+//! A bootc image as a user's system: into `sysroot` of its place, as the user, on the host. Later: bootc, in the desktop.
 //!
 //! The strategy for sharing one: the host keeps an ostree repository with the image. Files that are also in other images are hard links
-//! there. The sysroot is then an overlay on top of it, and ~/sysroot has, beside what share.rs puts there:
+//! there. The sysroot is then an overlay on top of it, and that directory has, beside what share.rs puts there:
 //!   own: what only the user has: a newer image, /etc, /var    work: for the overlay
 //! For a new version ostree makes links to the files of its repository. An overlay that copied each of them into the home first would share
 //! nothing, so this one copies only owner, mode and labels (metacopy). Only root of the host can mount that, before the user's systemd starts.
@@ -9,7 +9,7 @@ use crate::share::{self, Shared, Strategy};
 use crate::start::{Entry, System};
 use crate::util::{command, first_id, output, read, run, user};
 use anyhow::{Context, Result, bail};
-use rustix::fs::{CWD, Gid, Mode, OFlags, ResolveFlags, Uid, fchown, mkdirat, openat2, readlinkat};
+use rustix::fs::{CWD, Dir, Gid, Mode, OFlags, ResolveFlags, Uid, fchown, mkdirat, openat2, readlinkat};
 use rustix::mount::{MountFlags, MountPropagationFlags, UnmountFlags};
 use rustix::mount::{mount, mount_bind_recursive, mount_change, unmount};
 use rustix::process::{getgid, getuid};
@@ -22,8 +22,8 @@ use std::{env, fs};
 const OBJECTS: &str = "ostree/repo/objects";
 
 /// What "bootc install" does: an ostree sysroot, which bootc in the desktop then updates.
-pub fn install(image: &str) -> Result<()> {
-    let sysroot = System::Bootc.directory()?;
+pub fn install(image: &str, at: &Path) -> Result<()> {
+    let sysroot = at.join("sysroot");
     let ids = Ids::own()?;
     let inside = |sysroot: &Path| {
         run(ids.enter().arg(env::current_exe()?).arg("install-bootc").arg(sysroot).arg(image)).with_context(|| {
@@ -33,7 +33,7 @@ pub fn install(image: &str) -> Result<()> {
     let name = share::name(image);
     let mounted = mount_point(getuid().as_raw(), &name);
     if let Ok(link) = fs::read_link(mounted.with_added_extension("on")) {
-        let parts = sysroot.with_added_extension(&name);
+        let parts = at.with_file_name(&name);
         if !parts.is_dir() {
             bail!("You had this one just before. Log out and in again, then it can be installed anew");
         }
@@ -47,9 +47,6 @@ pub fn install(image: &str) -> Result<()> {
         return Ok(fs::rename(parts, sysroot)?);
     }
     let new = sysroot.with_extension("new");
-    if new.exists() {
-        run(ids.enter().args(["rm", "-rf"]).arg(&new))?;
-    }
     fs::create_dir(&new)?;
     run(ids.enter().args(["chown", "0:0"]).arg(&new))?;
     inside(&new)?;
@@ -87,20 +84,26 @@ pub fn inside(sysroot: &Path, image: &str, pull: bool) -> Result<()> {
     Ok(fs::create_dir_all(sysroot.join("ostree/deploy/default/var/home"))?)
 }
 
-/// Where the sysroot is, and its /var. Programs in there use overlays in it, which cannot be on top of another one.
-pub fn sysroot() -> Result<(PathBuf, PathBuf)> {
+/// Where the sysroot of a system is, and its /var. Programs in there use overlays in it, which cannot be on top of another one.
+fn sysroot(system: &Path) -> Result<(PathBuf, PathBuf)> {
     let var = "ostree/deploy/default/var";
-    let sysroot = System::Bootc.directory()?;
-    let Ok(link) = fs::read_link(sysroot.join("shared")) else {
-        return Ok((sysroot.clone(), sysroot.join(var)));
+    let Ok(link) = fs::read_link(system.join("shared")) else {
+        return Ok((system.to_owned(), system.join(var)));
     };
     let shared = Shared::parse(&link).context("no version")?;
-    Ok((mount_point(getuid().as_raw(), &shared.name), sysroot.join("own").join(var)))
+    Ok((mounted(system, &shared.name), system.join("own").join(var)))
+}
+
+/// Root mounted it by its number. Or, if it was installed since then, as the one for a new system.
+fn mounted(system: &Path, name: &str) -> PathBuf {
+    let id = system.parent().and_then(|at| at.file_name()?.to_str()).unwrap_or_default();
+    let own = mount_point(getuid().as_raw(), id);
+    if own.exists() { own } else { mount_point(getuid().as_raw(), name) }
 }
 
 /// What the initramfs does in a boot: find the deployment to start.
 pub fn start() -> Result<()> {
-    let (sysroot, var) = sysroot()?;
+    let (sysroot, var) = sysroot(&System::Bootc.directory()?)?;
     let deployment = Entry::newest(&sysroot.join("boot"))?.deployment(&sysroot)?;
     // Programs in the desktop can write to the sysroot. A link that they left there must not lead to the user's files out here
     for path in [&deployment, &deployment.join("etc"), &sysroot.join("boot"), &var] {
@@ -117,8 +120,8 @@ pub fn start() -> Result<()> {
 }
 
 /// The image that bootc in there follows.
-pub fn image() -> Result<String> {
-    let (sysroot, _) = sysroot()?;
+pub fn image(system: &Path) -> Result<String> {
+    let (sysroot, _) = sysroot(system)?;
     let deployment = Entry::newest(&sysroot.join("boot"))?.deployment(&sysroot)?;
     let origin = read(deployment.with_added_extension("origin"))?;
     let image = origin.lines().find_map(|line| line.strip_prefix("container-image-reference="));
@@ -160,8 +163,8 @@ impl Strategy for Ostree {
         String::new()
     }
 
-    fn bring(&self, _: &Path, old: &Shared, new: &Shared) -> Result<()> {
-        let sysroot = mount_point(getuid().as_raw(), &old.name);
+    fn bring(&self, home: &Path, old: &Shared, new: &Shared) -> Result<()> {
+        let sysroot = mounted(home, &old.name);
         let mut bring = Ids::own()?.enter();
         run(bring.arg(env::current_exe()?).arg("bring-bootc").arg(sysroot).arg(new.mine().join("sysroot")))
     }
@@ -273,39 +276,57 @@ pub fn bring(sysroot: &Path, new: &Path) -> Result<()> {
     Ok(())
 }
 
-fn mount_point(uid: u32, name: &str) -> PathBuf {
+pub fn mount_point(uid: u32, name: &str) -> PathBuf {
     format!("/run/desktop/{uid}/own/{name}").into()
 }
 
-/// As root, before a user's systemd starts: the sysroot that they have, on top of the shared one. And one for each that they may install.
+/// As root, before a user's systemd starts: each sysroot that they have on top of a shared one. And one for each that they may install.
 pub fn mount_all(uid: u32, name: &str) -> Result<()> {
+    let shared: Vec<_> = Shared::all()?.into_iter().filter(|shared| shared.system() == System::Bootc).collect();
+    if shared.is_empty() {
+        return Ok(());
+    }
     let passwd = output(command("getent", ["passwd", name]))?;
-    let home = passwd.split(':').nth(5).context("no home")?;
-    let home = openat2(CWD, home, OFlags::DIRECTORY | OFlags::CLOEXEC, Mode::empty(), ResolveFlags::empty())?;
-    let installed = || {
-        let link = readlinkat(open(&home, "sysroot").ok()?, "shared", Vec::new()).ok()?;
-        Shared::parse(Path::new(link.to_str().ok()?))
-    };
-    for now in Shared::all()?.into_iter().filter(|shared| shared.system() == System::Bootc) {
-        let Some(had) = installed().filter(|had| had.name == now.name) else {
-            mount_one(uid, name, &home, &format!("sysroot.{}", now.name), &now)?;
-            continue;
-        };
-        let had = Shared::newest(&had.name, had.epoch)?.context("the host no longer has what this system needs")?;
-        mount_one(uid, name, &home, "sysroot", &had)?;
-        if installed().as_ref() == Some(&now) {
-            continue;
+    let path = passwd.split(':').nth(5).context("no home")?;
+    let home = openat2(CWD, path, OFlags::DIRECTORY | OFlags::CLOEXEC, Mode::empty(), ResolveFlags::empty())?;
+    let group = output(command("id", ["-g", name]))?.parse()?;
+    let systems = make(&home, "systems", [uid, group])?;
+    for now in &shared {
+        mount_one([uid, group], name, &systems, &now.name, &now.name, now)?;
+    }
+    let mut numbers: Vec<String> = Vec::new();
+    for entry in Dir::read_from(&systems)? {
+        let entry = entry?.file_name().to_string_lossy().into_owned();
+        numbers.extend(entry.parse::<u32>().is_ok_and(|number| number.to_string() == entry).then_some(entry));
+    }
+    for id in numbers {
+        // One that fails does not keep the user from the others
+        if let Err(e) = mount_system([uid, group], name, path, &systems, &id, &shared) {
+            eprintln!("System {id}: {e:#}");
         }
-        // It moves to the last one
-        let id = output(command("id", ["-g", name]))?;
-        let ids = [format!("--reuid={uid}"), format!("--regid={id}")];
-        let mut follow = command("setpriv", ids);
-        follow.args(["--init-groups", "--inh-caps=-all"]).arg(env::current_exe()?).arg("follow-bootc");
-        run(follow.env("HOME", passwd.split(':').nth(5).unwrap_or_default()).env("USER", name))?;
-        unmount(mount_point(uid, &now.name), UnmountFlags::empty())?;
-        mount_one(uid, name, &home, "sysroot", &installed().context("no version")?)?;
     }
     Ok(())
+}
+
+fn mount_system(ids: [u32; 2], name: &str, home: &str, systems: &OwnedFd, id: &str, shared: &[Shared]) -> Result<()> {
+    let at = open(systems, id)?;
+    let installed = || {
+        let link = readlinkat(open(&at, "sysroot").ok()?, "shared", Vec::new()).ok()?;
+        Shared::parse(Path::new(link.to_str().ok()?))
+    };
+    let Some(had) = installed() else { return Ok(()) };
+    let now = shared.iter().find(|now| now.name == had.name).context("the host no longer has what it needs")?;
+    let had = Shared::newest(&had.name, had.epoch)?.context("the host no longer has what it needs")?;
+    mount_one(ids, name, &at, "sysroot", id, &had)?;
+    if installed().as_ref() == Some(now) {
+        return Ok(());
+    }
+    // It moves to the last one
+    let mut follow = command("setpriv", [format!("--reuid={}", ids[0]), format!("--regid={}", ids[1])]);
+    follow.args(["--init-groups", "--inh-caps=-all"]).arg(env::current_exe()?).args(["follow-bootc", id]);
+    run(follow.env("HOME", home).env("USER", name))?;
+    unmount(mount_point(ids[0], id), UnmountFlags::empty())?;
+    mount_one(ids, name, &at, "sysroot", id, &installed().context("no version")?)
 }
 
 /// A directory of the user's. Never through a link: it could lead anywhere, and this is root.
@@ -314,21 +335,24 @@ fn open(parent: &OwnedFd, name: &str) -> rustix::io::Result<OwnedFd> {
     openat2(parent, name, OFlags::DIRECTORY | OFlags::CLOEXEC, Mode::empty(), flags)
 }
 
-fn mount_one(uid: u32, name: &str, home: &OwnedFd, directory: &str, shared: &Shared) -> Result<()> {
-    let group = output(command("id", ["-g", name]))?.parse()?;
+/// As `open`, and makes it if it is not there.
+fn make(parent: &OwnedFd, name: &str, [uid, gid]: [u32; 2]) -> Result<OwnedFd> {
+    if let Ok(there) = open(parent, name) {
+        return Ok(there);
+    }
+    mkdirat(parent, name, Mode::from_raw_mode(0o755))?;
+    let new = open(parent, name)?;
+    fchown(&new, Some(Uid::from_raw(uid)), Some(Gid::from_raw(gid)))?;
+    Ok(new)
+}
+
+/// What is `directory` in `parent`, on top of `shared`, as `to` of `mount_point`.
+fn mount_one(ids: [u32; 2], name: &str, parent: &OwnedFd, directory: &str, to: &str, shared: &Shared) -> Result<()> {
     let root = [first_id("/etc/subuid", name)?, first_id("/etc/subgid", name)?];
-    let make = |parent: &OwnedFd, name: &str, [uid, gid]: [u32; 2]| {
-        if let Ok(there) = open(parent, name) {
-            return Ok::<_, anyhow::Error>(there);
-        }
-        mkdirat(parent, name, Mode::from_raw_mode(0o755))?;
-        let new = open(parent, name)?;
-        fchown(&new, Some(Uid::from_raw(uid)), Some(Gid::from_raw(gid)))?;
-        Ok(new)
-    };
-    let parts = make(home, directory, [uid, group])?;
+    let parts = make(parent, directory, ids)?;
     let (own, work) = (make(&parts, "own", root)?, make(&parts, "work", root)?);
-    let to = mount_point(uid, &shared.name);
+    let uid = ids[0];
+    let to = mount_point(uid, to);
     fs::create_dir_all(&to)?;
     let options = format!(
         "metacopy=on,redirect_dir=on,lowerdir={}/sysroot,upperdir=/proc/self/fd/{},workdir=/proc/self/fd/{}",

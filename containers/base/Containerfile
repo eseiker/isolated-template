@@ -1,0 +1,38 @@
+# For the login screen, the live system and the sound: one directory of the host, as they need nearly the same packages
+# The context is the top of the repository
+FROM quay.io/fedora/fedora:45 AS build
+RUN dnf -y install cargo gtk4-devel
+COPY greeter /greeter
+RUN cargo install --locked --path /greeter --root /out/usr
+RUN mkdir /out/etc && ln -s /run/systemd/resolve/stub-resolv.conf /out/etc/resolv.conf
+
+FROM quay.io/fedora/fedora:45
+RUN echo install_weak_deps=False >> /etc/dnf/dnf.conf && \
+    dnf -y install systemd systemd-pam systemd-udev mesa-dri-drivers gtk4 default-fonts-core-sans default-fonts-core-mono default-fonts-cjk-sans \
+        greetd cage wlr-randr tzdata xdg-dbus-proxy \
+        gnome-shell gnome-session-wayland-session gnome-control-center nautilus ptyxis xdg-desktop-portal-gnome firefox ibus-hangul \
+        pipewire pipewire-alsa pipewire-pulseaudio wireplumber alsa-ucm && \
+    dnf clean all
+# What the speakers and microphones of Macs need
+RUN [ "$(uname -m)" != aarch64 ] || { dnf -y install asahi-audio alsa-ucm-asahi && dnf clean all; }
+# The program and the Mesa of the host, if there is one, are there when it runs
+RUN ln -s /etc/desktop/desktop /usr/bin/ && install -D /dev/null /etc/desktop/desktop && touch /etc/machine-id && mkdir -p /etc/environment.d && ln -s /run/mesa/env /etc/environment.d/mesa.conf
+
+# The login screen; its Mesa by pam_env. GNOME's keyring would wait for the password beside it, and keep the home open for two minutes
+RUN ls /usr/lib64/security/pam_systemd_home.so && authselect select local with-systemd-homed --force && \
+    grep -rl pam_oo7 /etc/pam.d /usr/lib/pam.d | xargs sed -i /pam_oo7/d
+COPY containers/base/greetd.toml /etc/greetd/config.toml
+RUN ln -sf /run/mesa/env /etc/environment
+
+# The live system
+COPY containers/base/policies.json /etc/firefox/policies/
+COPY containers/base/zz-live.gschema.override /usr/share/glib-2.0/schemas/
+COPY containers/base/desktop-greeter.desktop /usr/share/applications/
+COPY containers/base/autostart.desktop /etc/xdg/autostart/desktop-greeter.desktop
+RUN glib-compile-schemas --strict /usr/share/glib-2.0/schemas
+
+# Everyone can read that directory: nothing in there may give rights
+RUN find / -xdev -type f -perm /6000 -exec chmod ug-s {} + && getcap -r / 2> /dev/null | cut -d' ' -f1 | xargs -r setcap -q -r
+
+# Last: podman puts its own resolv.conf there for every RUN
+COPY --from=build /out/ /

@@ -3,5 +3,5 @@ vt = 1
 
 # "games": a user that every Fedora has, with the same ID here and on the host, whose logind must know it. The login screen runs as it
 [default_session]
-command = "cage -s -- gtkgreet"
+command = "cage -s -- desktop screen desktop-greeter login"
 user = "games"

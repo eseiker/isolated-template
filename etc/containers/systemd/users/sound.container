@@ -8,7 +8,7 @@ StopWhenUnneeded=true
 DefaultDependencies=false
 
 [Container]
-Rootfs=/var/lib/desktop/sound:O
+Rootfs=/var/lib/desktop/base:O
 # In there nobody can make directories: it is root's of the host
 Tmpfs=/run:notmpcopyup
 Tmpfs=/home:notmpcopyup

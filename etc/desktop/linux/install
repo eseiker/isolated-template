@@ -1,9 +1,19 @@
 #!/bin/sh
-# In a distribution that was made for containers, as its root, once: the packages that a desktop of this machine needs, and those
-# that /etc/desktop/systems names
+# In a new ordinary distribution, as its root, once: the packages that a desktop of this machine needs, and those
+# that were typed after the image
 set -eu
+# A terminal to install one from, if there is none
+if [ $# = 0 ] && ! ls /usr/share/wayland-sessions/*.desktop > /dev/null 2>&1; then
+    set -- cage foot
+    ! command -v pacman > /dev/null || set -- "$@" noto-fonts
+    ! command -v zypper > /dev/null || set -- "$@" xwayland dejavu-fonts
+    ! command -v apk > /dev/null || set -- "$@" font-noto
+fi
 if command -v apt-get > /dev/null; then
     export DEBIAN_FRONTEND=noninteractive
+    # The medium of a live ISO is not here
+    sed -i '/cdrom:\|file:/d' /etc/apt/sources.list 2> /dev/null || true
+    rm -f /etc/apt/sources.list.d/cdrom.sources
     apt-get update
     apt-get -y install systemd-sysv dbus-user-session libpam-systemd systemd-homed polkitd sudo "$@"
     # Without what makes images small
@@ -16,9 +26,13 @@ elif command -v pacman > /dev/null; then
 elif command -v dnf > /dev/null; then
     sed -i '/^tsflags=nodocs/d' /etc/dnf/dnf.conf
     dnf -y install systemd-pam authselect polkit sudo "$@"
+elif command -v zypper > /dev/null; then
+    zypper --non-interactive --gpg-auto-import-keys install --no-recommends systemd polkit sudo pam-config "$@"
 elif command -v apk > /dev/null; then
     apk add bash dbus openrc sudo "$@"
 else
-    echo "No apt-get, pacman, dnf or apk in this image" >&2
+    echo "No apt-get, pacman, dnf, zypper or apk in this image" >&2
     exit 1
 fi
+# Nobody could log in: it is masked in the image of AlmaLinux
+rm -f /etc/systemd/system/systemd-logind.service

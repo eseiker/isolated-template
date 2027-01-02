@@ -1,0 +1,9 @@
+{
+  "policies": {
+    "DisableTelemetry": true,
+    "DontCheckDefaultBrowser": true,
+    "FirefoxHome": { "Search": true, "TopSites": false, "SponsoredTopSites": false, "Highlights": false, "Stories": false, "SponsoredStories": false },
+    "OverrideFirstRunPage": "",
+    "Preferences": { "browser.aboutwelcome.enabled": { "Value": false, "Status": "default" } }
+  }
+}

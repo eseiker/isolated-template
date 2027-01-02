@@ -12,7 +12,7 @@
 //!
 //! In the home, beside the rest of the system:
 //!   shared: a link to the E.N below
-use crate::start::System;
+use crate::start::{Installed, System};
 use crate::util::{command, first_id, output, run};
 use anyhow::{Context, Result, bail};
 use rustix::process::getuid;
@@ -167,7 +167,7 @@ pub fn chown(paths: &[&Path]) -> Result<()> {
 }
 
 /// In one step.
-fn relink(target: impl AsRef<Path>, link: &Path) -> Result<()> {
+pub fn relink(target: impl AsRef<Path>, link: &Path) -> Result<()> {
     let new = link.with_extension("new");
     let _ = fs::remove_file(&new);
     symlink(target, &new)?;
@@ -300,23 +300,21 @@ pub fn install(shared: &Shared, new: &Path) -> Result<()> {
     Ok(fs::write(new.join("renew"), "")?)
 }
 
-/// As a user, without the system: the host need not keep anything for it.
-pub fn forget(system: System) -> Result<()> {
-    let names = match system {
-        System::Linux => return Ok(()),
-        System::Bootc => "bootc-*",
-        System::Nixos => "nixos*",
-        System::Namios => "namios",
-    };
-    for mark in marks(names, "*")?.iter().filter(|mark| own(mark)) {
-        fs::remove_file(mark)?;
+/// As a user: what none of their systems is on top of, the host need not keep for them.
+pub fn tidy() -> Result<()> {
+    let needed: Vec<_> = Installed::all()?.iter().filter_map(Installed::shared).collect();
+    for shared in Shared::all()? {
+        for mark in marks(&shared.name, "*")?.iter().filter(|mark| own(mark)) {
+            if !needed.iter().any(|n| n.name == shared.name && Some(n.epoch) == Shared::epoch_of(mark)) {
+                fs::remove_file(mark)?;
+            }
+        }
     }
     Ok(())
 }
 
 /// Before the system starts: the option of podman for what it shares, if it does.
-pub fn start(system: System) -> Result<Option<String>> {
-    let directory = system.directory()?;
+pub fn start(directory: &Path) -> Result<Option<String>> {
     let link = directory.join("shared");
     let Some(had) = fs::read_link(&link).ok().and_then(|shared| Shared::parse(&shared)) else {
         return Ok(None);
@@ -332,7 +330,7 @@ pub fn start(system: System) -> Result<Option<String>> {
     now.keep()?;
     if now.epoch != had.epoch {
         println!("Moving to the new shared store");
-        if let Err(e) = strategy.bring(&directory, &had, &now) {
+        if let Err(e) = strategy.bring(directory, &had, &now) {
             println!("That failed, your system stays on the old one: {e:#}");
             now = had;
         }
@@ -341,15 +339,11 @@ pub fn start(system: System) -> Result<Option<String>> {
     if fs::read_link(&link)? != now.mine() || marker.exists() {
         fs::write(&marker, "")?;
         relink(now.mine(), &link)?;
-        strategy.renew(&directory, &now)?;
+        strategy.renew(directory, &now)?;
         fs::remove_file(marker)?;
     }
-    for mark in marks(&name, "*")? {
-        if own(&mark) && Shared::epoch_of(&mark) != Some(now.epoch) {
-            fs::remove_file(mark)?;
-        }
-    }
-    now.volume(&directory).map(Some)
+    tidy()?;
+    now.volume(directory).map(Some)
 }
 
 #[cfg(test)]

@@ -1,0 +1,5 @@
+[Desktop Entry]
+Type=Application
+Name=Install a system
+# A window that opens behind the overview, which GNOME starts with, gets no keys: wait until that is there, and close it. Closed before its animation ends, GNOME takes no keys at all
+Exec=sh -c "timeout 10 sh -c 'until busctl --user get-property org.gnome.Shell /org/gnome/Shell org.gnome.Shell OverviewActive | grep true; do sleep .1; done'; sleep 2; busctl --user set-property org.gnome.Shell /org/gnome/Shell org.gnome.Shell OverviewActive b false; sleep 1; exec desktop-greeter install"

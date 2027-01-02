@@ -1,0 +1,135 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Where the parts of the login screen are, and what they say: GTK 4's format for GtkBuilder. An update writes over this file. Yours is
+     /etc/desktop/greeter/layout.ui, in place of this one. Start with a copy.
+     "screen", "users" and "password" have to be there. Everything else with an id can go, and anything of GTK can come.
+     users: a button for each user. If it is a horizontal box, the picture is above the name, if vertical, beside it
+     user: the same for who was picked    system: their systems, and last "Manage systems". Without it, always the system used last
+     pages: shows "pick", then "log-in". Without it, all is there at once
+     clock, date: how to write them, as in "date +%H:%M"    prompt, message: what is asked, and what went wrong
+     back, restart, power-off: buttons
+     Tab passes over what is in another column: so the row of "restart" is as wide as the screen -->
+<interface>
+  <object class="GtkBox" id="screen">
+    <property name="orientation">vertical</property>
+    <child>
+      <object class="GtkBox">
+        <property name="orientation">vertical</property>
+        <property name="halign">center</property>
+        <property name="valign">center</property>
+        <property name="vexpand">1</property>
+        <child>
+          <object class="GtkBox">
+            <property name="name">logo</property>
+            <property name="halign">center</property>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel" id="clock">
+            <property name="name">clock</property>
+            <property name="label">%H:%M</property>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel" id="date">
+            <property name="name">date</property>
+            <property name="label">%A, %-e %B</property>
+          </object>
+        </child>
+        <child>
+          <object class="GtkStack" id="pages">
+            <property name="name">card</property>
+            <property name="halign">center</property>
+            <property name="hhomogeneous">0</property>
+            <property name="vhomogeneous">0</property>
+            <property name="transition-type">crossfade</property>
+            <child>
+              <object class="GtkStackPage">
+                <property name="name">pick</property>
+                <property name="child">
+                  <object class="GtkScrolledWindow">
+                    <property name="vscrollbar-policy">never</property>
+                    <property name="propagate-natural-width">1</property>
+                    <property name="max-content-width">1200</property>
+                    <property name="child">
+                      <object class="GtkBox" id="users">
+                        <property name="name">users</property>
+                        <property name="halign">center</property>
+                      </object>
+                    </property>
+                  </object>
+                </property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkStackPage">
+                <property name="name">log-in</property>
+                <property name="child">
+                  <object class="GtkBox">
+                    <property name="name">log-in</property>
+                    <property name="orientation">vertical</property>
+                    <child>
+                      <object class="GtkBox" id="user">
+                        <property name="name">user</property>
+                        <property name="orientation">vertical</property>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkLabel" id="prompt">
+                        <property name="name">prompt</property>
+                        <property name="wrap">1</property>
+                        <property name="xalign">0</property>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkPasswordEntry" id="password">
+                        <property name="name">password</property>
+                        <property name="show-peek-icon">1</property>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkDropDown" id="system">
+                        <property name="name">system</property>
+                        <property name="tooltip-text">The system to start</property>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkLabel" id="message">
+                        <property name="name">message</property>
+                        <property name="wrap">1</property>
+                        <property name="max-width-chars">40</property>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkButton" id="back">
+                        <property name="name">back</property>
+                        <property name="halign">center</property>
+                        <property name="label">Another user</property>
+                      </object>
+                    </child>
+                  </object>
+                </property>
+              </object>
+            </child>
+          </object>
+        </child>
+      </object>
+    </child>
+    <child>
+      <object class="GtkBox">
+        <property name="name">power</property>
+        <child>
+          <object class="GtkButton" id="restart">
+            <property name="hexpand">1</property>
+            <property name="halign">end</property>
+            <property name="label">Restart</property>
+          </object>
+        </child>
+        <child>
+          <object class="GtkButton" id="power-off">
+            <property name="label">Power off</property>
+          </object>
+        </child>
+      </object>
+    </child>
+  </object>
+</interface>

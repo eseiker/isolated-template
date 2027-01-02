@@ -1,9 +1,10 @@
-//! namiOS as a user's system: into ~/namios, as the user, on the host. Later: nami, in the desktop.
+//! namiOS as a user's system: into `namios` of its place, as the user, on the host. Later: nami, in the desktop.
 //!   root: / of the system    store: /nix/store    os: its versions    journal: its log    and for a shared store: share.rs
-//! The system never sees ~/namios itself, only what is in it. So no link made in there can change what the host mounts.
+//! The system never sees that directory itself, only what is in it. So no link made in there can change what the host mounts.
 use crate::nix::{self, Names, Nix};
 use crate::share::{self, Shared};
-use crate::util::{OWN_IDS, container, home, output, podman, read, run, user};
+use crate::start::System;
+use crate::util::{OWN_IDS, container, output, podman, read, run, user};
 use anyhow::{Context, Result};
 use rustix::process::getuid;
 use std::fs;
@@ -16,9 +17,8 @@ const PRIVILEGES: [&str; 2] = ["--cap-add=all", "--security-opt=unmask=all"]; //
 
 pub static STORE: Nix = Nix { store: "store", make: share, needed, learn };
 
-pub fn install() -> Result<()> {
-    let (namios, new) = (home()?.join("namios"), home()?.join("namios.new"));
-    run(podman(["unshare", "rm", "-rf"]).arg(&new))?;
+pub fn install(at: &Path) -> Result<()> {
+    let (namios, new) = (at.join("namios"), at.join("namios.new"));
     fs::create_dir(&new)?;
     let parts = ["root", "os", "journal"].map(|d| new.join(d));
     parts.iter().try_for_each(fs::create_dir)?;
@@ -80,10 +80,10 @@ fn learn(namios: &Path, shared: &Shared) -> Result<()> {
     run(nix::copy(&to).arg("--update=none").arg(from))
 }
 
-/// The newest version, or the one that ~/namios/version names: there is no boot menu.
+/// The newest version, or the one that ~/system/namios/version names: there is no boot menu.
 pub fn version() -> Result<String> {
     let versions = versions()?;
-    let named = read(home()?.join("namios/version")).unwrap_or_default();
+    let named = read(System::Namios.directory()?.join("version")).unwrap_or_default();
     let version = versions.iter().find(|v| *v == named.trim()).or(versions.last());
     version.cloned().context("there is no version of namiOS")
 }
@@ -91,7 +91,7 @@ pub fn version() -> Result<String> {
 /// The oldest first.
 fn versions() -> Result<Vec<String>> {
     let mut versions = Vec::new();
-    for entry in fs::read_dir(home()?.join("namios/os"))? {
+    for entry in fs::read_dir(System::Namios.directory()?.join("os"))? {
         let name = entry?.file_name().into_string().unwrap_or_default();
         versions.extend(name.strip_prefix("system-").and_then(|n| n.parse::<u32>().ok()));
     }
@@ -103,6 +103,6 @@ fn versions() -> Result<Vec<String>> {
 pub fn help() -> Result<String> {
     let versions = versions()?.join(" ");
     Ok(format!(
-        "There are these versions of your namiOS: {versions}\nTo start another one, on a text console (Ctrl+Alt+F3): echo NAME > ~/namios/version"
+        "There are these versions of your namiOS: {versions}\nTo start another one, on a text console (Ctrl+Alt+F3): echo NAME > ~/system/namios/version"
     ))
 }

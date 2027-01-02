@@ -1,7 +1,7 @@
 # Yours. After a change: sudo nixos-rebuild switch
-{ ... }:
+{ pkgs, ... }:
 {
   imports = [ ./desktop.nix ];
-  programs.sway.enable = true;
+  DESKTOP
   system.stateVersion = "26.11";
 }

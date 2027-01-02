@@ -1,3 +1,6 @@
 ; The login screen is no container here, and so the filter of the system bus that it starts is no spc_t
 (allow desktop_t unconfined_t (unix_stream_socket (connectto)))
 (allow desktop_sound_t unconfined_t (unix_stream_socket (connectto)))
+; The programs for the sound come from the store, where they have the names of the host's
+(allow desktop_sound_t shell_exec_t (file (entrypoint execute execute_no_trans map)))
+(allow desktop_sound_t bin_t (file (execute_no_trans)))
