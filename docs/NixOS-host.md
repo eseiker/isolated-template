@@ -1,6 +1,6 @@
 # NixOS as the host
 
-The same on NixOS instead of a Fedora bootc. The users' systems are the same, and start the same way. What the host gets as containers on Fedora, greetd and its programs, comes from nixpkgs here; only the sound is a container.
+The same on NixOS instead of a Fedora bootc. The users' systems are the same, and start the same way. The host gets nothing from a registry: the login screen is greetd as usual, and the containers of the live system and the sound have their files from the same nixpkgs as the host.
 
     inputs.isolated.url = "github:eseiker/isolated-template";
     inputs.isolated.inputs.nixpkgs.follows = "nixpkgs";
@@ -13,7 +13,7 @@ and among the modules of the machine `isolated.nixosModules.default`. Rebuild, r
 
 Different from Fedora:
 
-- Updates of the host are `nixos-rebuild`, with the input of the flake. `desktop update` is only for `sound` and [`mesa`](mesa.md); the sound comes by itself once a week.
+- Updates of the host are `nixos-rebuild`, with the input of the flake. `desktop update` is only for [`mesa`](mesa.md).
 - Homes that share the free space need systemd 262.3. With an older one give a size: `sudo desktop user NAME --disk-size=100G --fs-type=ext4 --rebalance-weight=off`.
 - Not there yet: GNOME's [lock screen](lock-screen.md), cockpit, fairydust, and one store for all users.
 
